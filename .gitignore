@@ -1,0 +1,37 @@
+# Dependencies and generated output
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Local environment and credentials (commit placeholder examples only)
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+*.p12
+*.pfx
+.npmrc.local
+
+# Local service state and deployment metadata
+.vercel/
+.supabase/
+supabase/.temp/
+supabase/.branches/
+.local-data/
+minio-data/
+postgres-data/
+
+# Logs, local files, and editor state
+*.log
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
