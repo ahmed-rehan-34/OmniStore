@@ -1,0 +1,13 @@
+{
+  "name": "omnistore",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "shared"],
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "@vercel/node": "^3.2.0"
+  }
+}

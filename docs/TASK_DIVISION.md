@@ -13,6 +13,17 @@ Responsibilities follow the module ownership established in the assignments. Imp
 
 Ahmed and Armaghan work together on the upload/download integration. Hamza and Armaghan connect the placement service to the file API. Murshad and Armaghan coordinate storage deletion and monitoring. Everyone tests their own work and helps with integration.
 
+## Where each member works
+
+| Member | Works in | Branch prefix |
+| --- | --- | --- |
+| Ahmed | `apps/web/` | `frontend/` |
+| Armaghan | `api/vault/`, Supabase schema, deployment config | `backend/` |
+| Hamza | `api/placement/`, pricing data, evaluation scripts | `placement/` |
+| Murshad | `api/lifecycle/`, `docker-compose.yaml`, monitoring | `lifecycle/` |
+
+Shared (agree changes with the team before editing): `shared/` (API types), `.env.example`, root `package.json`, `tsconfig*.json`, `README.md`.
+
 ## Suggested milestones
 
 | Stage | Team outcome |
