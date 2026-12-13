@@ -3,6 +3,8 @@ import { randomUUID } from "node:crypto";
 import { admin, requireUser } from "../_lib/supabase";
 
 const MAX = 104_857_600;
+const MAX_RETENTION_DAYS = 3650;
+const MAX_EXPECTED_READS = 1_000_000;
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
@@ -16,8 +18,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (
     typeof encryptedName !== "string" || typeof wrappedKey !== "string" || typeof iv !== "string" ||
     !Number.isInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX ||
-    !Number.isInteger(retentionDays) || retentionDays <= 0 ||
-    !Number.isInteger(expectedReads) || expectedReads < 0
+    !Number.isInteger(retentionDays) || retentionDays <= 0 || retentionDays > MAX_RETENTION_DAYS ||
+    !Number.isInteger(expectedReads) || expectedReads < 0 || expectedReads > MAX_EXPECTED_READS
   ) {
     return res.status(400).json({ error: "bad_request", message: "Invalid input (size must be 1 byte to 100 MB)" });
   }

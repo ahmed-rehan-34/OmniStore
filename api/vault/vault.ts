@@ -24,14 +24,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (typeof kdfSalt !== "string" || typeof wrappedVaultKey !== "string") {
       return res.status(400).json({ error: "bad_request", message: "kdfSalt and wrappedVaultKey required" });
     }
-    const { error } = await admin.from("vaults").upsert({
+    const { error } = await admin.from("vaults").insert({
       owner_id: userId,
       kdf_salt: kdfSalt,
-      wrapped_vault_key: wrappedVaultKey,
+    wrapped_vault_key: wrappedVaultKey,
     });
+    if (error?.code === "23505") {
+      return res.status(409).json({ error: "vault_exists", message: "Vault already exists" });
+    }
     if (error) return res.status(500).json({ error: "db_error", message: error.message });
-    return res.status(200).json({ kdfSalt, wrappedVaultKey });
-  }
+      return res.status(201).json({ kdfSalt, wrappedVaultKey });
+
+    }
 
   return res.status(405).json({ error: "method_not_allowed", message: "Use GET or PUT" });
 }

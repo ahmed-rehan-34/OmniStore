@@ -11,8 +11,7 @@
   },
   "devDependencies": {
     "@vercel/node": "^3.2.0",
-    "typescript": "^5.6.0",
-    "vercel": "^69.1.0"
+    "typescript": "^5.6.0"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0"
