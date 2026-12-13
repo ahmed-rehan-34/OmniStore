@@ -1,15 +1,13 @@
 # Placement service
 
 ## API
-`POST /api/placement`
+`POST /api/placement/recommend`, header `x-service-key: <PLACEMENT_SERVICE_KEY>`
 
-```json
-{ "sizeBytes": 5000000, "retentionDays": 30, "expectedDownloads": 2, "excludeProviders": [] }
-```
+Request and response types are `PlacementRequest` and `PlacementResponse` in `shared/src/index.ts`.
 
-- `expectedDownloads` is the total over the whole retention period.
-- `200`: `provider` (`b2` or `r2`), `estimatedCostUsd`, `pricingDate`, `options`, `baselines.allS3Usd`
-- `400` invalid input, `405` not POST, `503` every eligible provider excluded
+- `expectedReads` is treated as the total over the whole retention period.
+- Optional `excludeProviders` (for example `["b2"]`) skips a provider.
+- `400` invalid input, `401` wrong key, `405` not POST, `500` key not set, `503` no eligible provider
 
 ## Model
 - cost = storage + requests + egress; 1 month = 30 days; 1 GB = 10^9 bytes

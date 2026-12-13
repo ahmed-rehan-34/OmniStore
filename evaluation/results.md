@@ -1,7 +1,7 @@
 # Modelled placement cost (synthetic workload)
 
 Prices dated 2026-12-13. List prices, account free tiers ignored, lifetime cost in USD.
-Assumes 20 files per user. Placement uses expected downloads; cost uses actual downloads.
+Assumes 20 files per user. Placement uses expected reads; cost uses actual reads.
 
 | Load | Files | OmniStore | All B2 | All R2 | All S3 | Saving vs best single | Saving vs S3 |
 |---|---|---|---|---|---|---|---|
