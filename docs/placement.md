@@ -5,7 +5,7 @@
 
 Request and response types are `PlacementRequest` and `PlacementResponse` in `shared/src/index.ts`.
 
-- `expectedReads` is treated as the total over the whole retention period.
+- `expectedReads` = expected downloads over the retention period (total, not per month).
 - Optional `excludeProviders` (for example `["b2"]`) skips a provider.
 - `400` invalid input, `401` wrong key, `405` not POST, `500` key not set, `503` no eligible provider
 

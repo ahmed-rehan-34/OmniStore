@@ -35,7 +35,7 @@ const lines = [
   "# Modelled placement cost (synthetic workload)",
   "",
   `Prices dated ${PRICING_DATE}. List prices, account free tiers ignored, lifetime cost in USD.`,
-  `Assumes ${FILES_PER_USER} files per user. Placement uses expected reads; cost uses actual reads.`,
+  `Assumes ${FILES_PER_USER} files per user. Placement uses expected downloads over the retention period; cost uses actual downloads.`,
   "",
   "| Load | Files | OmniStore | All B2 | All R2 | All S3 | Saving vs best single | Saving vs S3 |",
   "|---|---|---|---|---|---|---|---|",
