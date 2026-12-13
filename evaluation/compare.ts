@@ -1,3 +1,4 @@
+/// <reference types="node" />
 // Modelled storage cost on SYNTHETIC files. Not a load test and not a bill.
 // Run from the repo root: npx tsx evaluation/compare.ts
 import { writeFileSync } from "node:fs";
@@ -46,7 +47,7 @@ for (const [name, users] of Object.entries(LOADS)) {
   const sum = (pick: (f: (typeof files)[number]) => ProviderId) =>
     files.reduce((total, f) => total + estimateCost(f.actual, PRICES[pick(f)]).total, 0);
 
-  const omni = sum((f) => choosePlacement(f.expected)!.provider);
+  const omni = sum((f) => choosePlacement(f.expected)!.provider as ProviderId);
   const b2 = sum(() => "b2");
   const r2 = sum(() => "r2");
   const s3 = sum(() => "s3");
