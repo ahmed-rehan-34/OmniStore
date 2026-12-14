@@ -1,0 +1,66 @@
+import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { randomUUID } from "node:crypto";
+import { admin, requireUser } from "../_lib/supabase";
+
+const MAX = 104_857_600;
+const MAX_RETENTION_DAYS = 3650;
+const MAX_EXPECTED_READS = 1_000_000;
+
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") {
+    return res.status(405).json({ error: "method_not_allowed", message: "Use POST" });
+  }
+  const userId = await requireUser(req, res);
+  if (!userId) return;
+
+  const { encryptedName, sizeBytes, retentionDays, expectedReads, wrappedKey, iv } = req.body ?? {};
+
+  if (
+    typeof encryptedName !== "string" || typeof wrappedKey !== "string" || typeof iv !== "string" ||
+    !Number.isInteger(sizeBytes) || sizeBytes <= 0 || sizeBytes > MAX ||
+    !Number.isInteger(retentionDays) || retentionDays <= 0 || retentionDays > MAX_RETENTION_DAYS ||
+    !Number.isInteger(expectedReads) || expectedReads < 0 || expectedReads > MAX_EXPECTED_READS
+  ) {
+    return res.status(400).json({ error: "bad_request", message: "Invalid input (size must be 1 byte to 100 MB)" });
+  }
+
+  // TODO: call Placement (POST PLACEMENT_SERVICE_URL/recommend with x-service-key)
+  const provider = "minio" as const;
+  const estimatedCostUsd = 0;
+
+  const fileId = randomUUID();
+  const objectKey = `${userId}/${fileId}`;
+  const expiresAt = new Date(Date.now() + retentionDays * 86_400_000).toISOString();
+
+  const { error: fileErr } = await admin.from("files").insert({
+    id: fileId,
+    owner_id: userId,
+    encrypted_name: encryptedName,
+    size_bytes: sizeBytes,
+    provider,
+    object_key: objectKey,
+    status: "pending",
+    retention_days: retentionDays,
+    expected_reads: expectedReads,
+    estimated_cost: estimatedCostUsd,
+    expires_at: expiresAt,
+  });
+  if (fileErr) return res.status(500).json({ error: "db_error", message: fileErr.message });
+
+  const { error: keyErr } = await admin.from("file_keys").insert({
+    file_id: fileId,
+    wrapped_key: wrappedKey,
+    iv,
+  });
+  if (keyErr) {
+    await admin.from("files").delete().eq("id", fileId); // don't leave an orphan
+    return res.status(500).json({ error: "db_error", message: keyErr.message });
+  }
+
+  // TODO: replace with a real presigned PUT URL (next branch)
+  const uploadUrl = `http://localhost:9000/stub/${objectKey}`;
+
+  return res.status(200).json({
+    fileId, provider, estimatedCostUsd, uploadUrl, expiresAt,
+  });
+}
