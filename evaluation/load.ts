@@ -8,7 +8,7 @@ import { cpus } from "node:os";
 import { createPlacementServer, loadEnv } from "./local-server";
 
 const LOADS = { Low: 10, Normal: 100, Peak: 500 }; // concurrent virtual users
-const REQUESTS_PER_USER = 20;
+const REQUESTS_PER_USER = 50;
 
 interface Stats {
   cpuMs: number;
