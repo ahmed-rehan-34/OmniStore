@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { randomUUID } from "node:crypto";
+import { recommendPlacement, storageTarget } from "../_lib/placement";
 import { admin, requireUser } from "../_lib/supabase";
 
 const MAX = 104_857_600;
@@ -24,9 +25,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(400).json({ error: "bad_request", message: "Invalid input (size must be 1 byte to 100 MB)" });
   }
 
-  // TODO: call Placement (POST PLACEMENT_SERVICE_URL/recommend with x-service-key)
-  const provider = "minio" as const;
-  const estimatedCostUsd = 0;
+  let placement;
+  try {
+    placement = await recommendPlacement({ sizeBytes, retentionDays, expectedReads });
+  } catch (error) {
+    console.error("Placement failed:", error);
+    return res.status(502).json({ error: "placement_failed", message: "Could not choose a storage provider" });
+  }
+  const provider = storageTarget(placement.provider);
+  const { estimatedCostUsd } = placement;
 
   const fileId = randomUUID();
   const objectKey = `${userId}/${fileId}`;
