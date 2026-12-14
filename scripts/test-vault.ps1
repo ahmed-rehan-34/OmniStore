@@ -1,6 +1,32 @@
 # scripts/test-vault.ps1
-# Usage: set the env vars below, run `npx vercel dev` in another window, then:
-#   powershell -ExecutionPolicy Bypass -File scripts/test-vault.ps1
+#
+# Regression checks for the Vault service (auth, validation, vault keys, confirm flow).
+#
+# SETUP
+# 1. Start the API in another window from the repo root:
+#      npx vercel dev
+# 2. In THIS PowerShell session (not in a file, never in Git), set the variables.
+#    Use the two test users from Supabase (Authentication -> Users), not real accounts.
+#
+#      $env:SUPABASE_URL             = "https://<project-ref>.supabase.co"
+#      $env:SUPABASE_PUBLISHABLE_KEY = "sb_publishable_..."   # publishable key, NOT the secret key
+#      $env:TEST_USER_A_EMAIL        = "a@test.com"
+#      $env:TEST_USER_A_PASSWORD     = "..."
+#      $env:TEST_USER_B_EMAIL        = "b@test.com"
+#      $env:TEST_USER_B_PASSWORD     = "..."
+#
+#    Optional: test a deployed app instead of localhost:
+#      $env:API_BASE = "https://<your-app>.vercel.app/api/vault"
+#
+# 3. Run from the repo root:
+#      powershell -ExecutionPolicy Bypass -File scripts/test-vault.ps1
+#    or, if you added the npm script:
+#      npm run test:vault
+#
+# NOTES
+# - Each run creates one file row for user A. Delete test rows in Supabase if needed.
+# - Vault creation is create-only: the first run for a user gets 201, later runs get 409.
+# - The script exits with code 1 if any check fails.
 
 $ErrorActionPreference = "Stop"
 
@@ -42,18 +68,24 @@ function Check($name, $expected, $actual) {
 $tokenA = Get-Token $env:TEST_USER_A_EMAIL $env:TEST_USER_A_PASSWORD
 $tokenB = Get-Token $env:TEST_USER_B_EMAIL $env:TEST_USER_B_PASSWORD
 
-$good = '{"encryptedName":"n","sizeBytes":1024,"retentionDays":7,"expectedReads":0,"wrappedKey":"k","iv":"i"}'
-$big  = '{"encryptedName":"n","sizeBytes":200000000,"retentionDays":7,"expectedReads":0,"wrappedKey":"k","iv":"i"}'
+$good          = '{"encryptedName":"n","sizeBytes":1024,"retentionDays":7,"expectedReads":0,"wrappedKey":"k","iv":"i"}'
+$big           = '{"encryptedName":"n","sizeBytes":200000000,"retentionDays":7,"expectedReads":0,"wrappedKey":"k","iv":"i"}'
+$hugeRetention = '{"encryptedName":"n","sizeBytes":1024,"retentionDays":99999999999,"expectedReads":0,"wrappedKey":"k","iv":"i"}'
+$hugeReads     = '{"encryptedName":"n","sizeBytes":1024,"retentionDays":7,"expectedReads":99999999,"wrappedKey":"k","iv":"i"}'
 
 # Auth
 Check "init without token"  401 (Status Post "$base/files/init" $null $good)
 Check "vault without token" 401 (Status Get  "$base/vault" $null $null)
 
 # Validation
-Check "init over 100 MB" 400 (Status Post "$base/files/init" $tokenA $big)
+Check "init over 100 MB"            400 (Status Post "$base/files/init" $tokenA $big)
+Check "init with huge retentionDays" 400 (Status Post "$base/files/init" $tokenA $hugeRetention)
+Check "init with huge expectedReads" 400 (Status Post "$base/files/init" $tokenA $hugeReads)
 
-# Vault keys round trip
-Check "PUT vault" 200 (Status Put "$base/vault" $tokenA '{"kdfSalt":"abc","wrappedVaultKey":"xyz"}')
+# Vault keys: create-only, so 201 on first run, 409 afterwards
+$putStatus = Status Put "$base/vault" $tokenA '{"kdfSalt":"abc","wrappedVaultKey":"xyz"}'
+Check "PUT vault (201 first run, 409 if it exists)" $true ($putStatus -in 201, 409)
+Check "PUT vault again is rejected" 409 (Status Put "$base/vault" $tokenA '{"kdfSalt":"other","wrappedVaultKey":"other"}')
 Check "GET vault" 200 (Status Get "$base/vault" $tokenA $null)
 
 # Confirm flow
