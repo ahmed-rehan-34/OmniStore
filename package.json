@@ -7,10 +7,15 @@
     "shared"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "dev:api": "npx vercel@69.1.0 dev",
+    "test": "tsx --test api/placement/_tests/*.test.ts api/vault/_tests/*.test.ts",
+    "test:vault": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-vault.ps1"
   },
   "devDependencies": {
+    "@types/node": "22.20.8",
     "@vercel/node": "^3.2.0",
+    "tsx": "4.21.0",
     "typescript": "^5.6.0"
   },
   "dependencies": {

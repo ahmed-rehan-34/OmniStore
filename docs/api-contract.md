@@ -20,3 +20,18 @@ Types live in `shared/src/index.ts`. This file is the source of truth for behavi
 
 ## Status codes
 200 OK, 400 invalid input (e.g. size > 100 MB), 401 unauthorized, 404 not found, 409 wrong status, 502 provider/placement failure.
+
+## Checking the implementation
+
+Run `npm ci`, then `npm test` and `npm run typecheck`. The automated tests use
+mocked HTTP responses and require no Supabase accounts or cloud credentials.
+
+For the live Vault smoke test, configure Supabase and Placement for the API,
+start it with `npm run dev:api`, and run `npm run test:vault` in a second terminal.
+Set two disposable Supabase users through environment variables or an ignored
+`.env.test`; the required names are listed in `scripts/test-vault.ps1`.
+Set `API_BASE` to target a deployed API instead of localhost.
+
+Upload URLs are still placeholders and confirm does not check object storage yet.
+Passing these tests verifies metadata and service communication, not a working
+encrypted upload/download flow.
