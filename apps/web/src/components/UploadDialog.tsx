@@ -67,7 +67,7 @@ export function UploadDialog({ onClose, onAdd }: UploadDialogProps) {
   return (
     <Modal title="Add a file" titleId="upload-heading" onClose={onClose}>
       <p className="modal-description">
-        A first look at your upload flow. Nothing leaves your device.
+        Choose a file and set how long to keep it.
       </p>
       <form onSubmit={handleSubmit}>
         <input

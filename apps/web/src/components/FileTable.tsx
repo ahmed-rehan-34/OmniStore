@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react";
 import {
   Archive,
   ArrowDown,
@@ -19,10 +20,13 @@ import {
 
 interface FileTableProps {
   files: PreviewFile[];
-  selectedId?: string;
+  selectedIds: Set<string>;
   isTrash: boolean;
   sortDirection: "newest" | "oldest";
   onToggleSort: () => void;
+  onSelect: (file: PreviewFile) => void;
+  onToggleSelection: (id: string) => void;
+  onToggleAll: () => void;
   onDetails: (file: PreviewFile) => void;
   onRestore: (id: string) => void;
   onClearFilters: () => void;
@@ -39,45 +43,63 @@ export function FileTypeIcon({ file }: { file: PreviewFile }) {
           : FileText;
   const category = /\.pdf$/i.test(file.name) ? "pdf" : file.kind;
   return (
-    <span className={`file-icon ${category}`}>
-      <Icon size={21} strokeWidth={1.6} />
+    <span className={"file-icon " + category}>
+      <Icon size={23} strokeWidth={1.7} />
     </span>
+  );
+}
+
+export function EmptyFiles({
+  isTrash,
+  onClearFilters,
+}: {
+  isTrash: boolean;
+  onClearFilters: () => void;
+}) {
+  return (
+    <div className="empty-state">
+      <span className="empty-icon">
+        <FolderSearch size={39} strokeWidth={1.4} />
+      </span>
+      <h3>No files here yet</h3>
+      <p>
+        {isTrash
+          ? "Files you move to trash will appear here."
+          : "Try another search or clear your filters."}
+      </p>
+      <button
+        className="button button-secondary"
+        type="button"
+        onClick={onClearFilters}
+      >
+        Clear filters
+      </button>
+    </div>
   );
 }
 
 export function FileTable({
   files,
-  selectedId,
+  selectedIds,
   isTrash,
   sortDirection,
   onToggleSort,
+  onSelect,
+  onToggleSelection,
+  onToggleAll,
   onDetails,
   onRestore,
   onClearFilters,
 }: FileTableProps) {
-  if (files.length === 0) {
-    return (
-      <div className="empty-state">
-        <span className="empty-icon">
-          <FolderSearch size={30} strokeWidth={1.4} />
-        </span>
-        <h3>No files here yet</h3>
-        <p>
-          {isTrash
-            ? "Files you move to trash will appear here."
-            : "Try another search or clear the filters to see your files."}
-        </p>
-        <button
-          className="button button-secondary"
-          onClick={onClearFilters}
-          type="button"
-        >
-          Clear filters
-        </button>
-      </div>
-    );
-  }
-
+  const selectAllRef = useRef<HTMLInputElement>(null);
+  const selectedCount = files.filter((file) => selectedIds.has(file.id)).length;
+  useLayoutEffect(() => {
+    if (selectAllRef.current)
+      selectAllRef.current.indeterminate =
+        selectedCount > 0 && selectedCount < files.length;
+  }, [selectedCount, files.length]);
+  if (!files.length)
+    return <EmptyFiles isTrash={isTrash} onClearFilters={onClearFilters} />;
   return (
     <div
       className="table-scroll"
@@ -91,10 +113,31 @@ export function FileTable({
         </caption>
         <thead>
           <tr>
-            <th scope="col">File name</th>
-            <th scope="col">Provider</th>
-            <th scope="col">Size</th>
-            <th scope="col">
+            <th className="checkbox-cell" scope="col">
+              <input
+                ref={selectAllRef}
+                type="checkbox"
+                aria-label="Select all visible files"
+                checked={selectedCount === files.length}
+                onChange={onToggleAll}
+              />
+            </th>
+            <th className="name-cell" scope="col">
+              Name
+            </th>
+            <th className="location-cell" scope="col">
+              Location
+            </th>
+            <th className="size-cell" scope="col">
+              File size
+            </th>
+            <th
+              className="date-cell"
+              scope="col"
+              aria-sort={
+                sortDirection === "newest" ? "descending" : "ascending"
+              }
+            >
               <button
                 className="sort-button"
                 type="button"
@@ -102,15 +145,17 @@ export function FileTable({
               >
                 Date added
                 {sortDirection === "newest" ? (
-                  <ArrowDown size={13} />
+                  <ArrowDown size={14} />
                 ) : (
-                  <ArrowUp size={13} />
+                  <ArrowUp size={14} />
                 )}
                 <span className="sr-only">, {sortDirection} first</span>
               </button>
             </th>
-            <th scope="col">Retention</th>
-            <th scope="col">
+            <th className="retention-cell" scope="col">
+              Retention
+            </th>
+            <th className="file-actions" scope="col">
               <span className="sr-only">Actions</span>
             </th>
           </tr>
@@ -121,65 +166,76 @@ export function FileTable({
               0,
               Math.ceil((file.expiresAt - Date.now()) / DAY_MS),
             );
-            const isExpiring = daysLeft <= 7;
             return (
-              <tr key={file.id} className={file.id === selectedId ? "selected-row" : undefined}>
-                <td>
+              <tr
+                key={file.id}
+                className={
+                  selectedIds.has(file.id) ? "selected-row" : undefined
+                }
+              >
+                <td className="checkbox-cell">
+                  <input
+                    type="checkbox"
+                    aria-label={"Select " + file.name}
+                    checked={selectedIds.has(file.id)}
+                    onChange={() => onToggleSelection(file.id)}
+                  />
+                </td>
+                <td className="name-cell">
                   <button
                     className="file-name-button"
                     type="button"
-                    aria-pressed={file.id === selectedId}
-                    onClick={() => onDetails(file)}
+                    onClick={() => onSelect(file)}
+                    onDoubleClick={() => onDetails(file)}
                   >
                     <FileTypeIcon file={file} />
                     <span className="file-name">
                       {file.name}
-                      <span>
-                        {file.name.split(".").pop()?.toUpperCase()} ·{" "}
-                        {formatBytes(file.sizeBytes)}
+                      <span className="mobile-file-meta">
+                        {formatBytes(file.sizeBytes)} &middot;{" "}
+                        {PROVIDERS[file.provider].name}
                       </span>
                     </span>
                   </button>
                 </td>
-                <td>
-                  <span className={`provider-badge ${file.provider}`}>
-                    <span className="provider-monogram">
-                      {PROVIDERS[file.provider].shortName}
-                    </span>
-                    {file.provider === "b2"
-                      ? "Backblaze"
-                      : file.provider === "r2"
-                        ? "Cloudflare"
-                        : "MinIO"}
+                <td className="location-cell">
+                  <span className={"provider-badge " + file.provider}>
+                    <i />
+                    {PROVIDERS[file.provider].name}
                   </span>
                 </td>
-                <td className="muted-cell">{formatBytes(file.sizeBytes)}</td>
-                <td className="muted-cell">{formatDate(file.addedAt)}</td>
-                <td>
-                  <span className={`retention ${isExpiring ? "expiring" : ""}`}>
-                    <i />
+                <td className="size-cell muted-cell">
+                  {formatBytes(file.sizeBytes)}
+                </td>
+                <td className="date-cell muted-cell">
+                  {formatDate(file.addedAt)}
+                </td>
+                <td className="retention-cell">
+                  <span
+                    className={"retention " + (daysLeft <= 7 ? "expiring" : "")}
+                  >
                     {daysLeft} days left
                   </span>
                 </td>
                 <td className="file-actions">
                   {isTrash && (
                     <button
-                      className="icon-button"
+                      className="icon-button restore-button"
                       type="button"
-                      aria-label={`Restore ${file.name}`}
+                      aria-label={"Restore " + file.name}
                       title="Restore file"
                       onClick={() => onRestore(file.id)}
                     >
-                      <RotateCcw size={16} />
+                      <RotateCcw size={17} />
                     </button>
                   )}
                   <button
                     className="icon-button"
                     type="button"
-                    aria-label={`Details for ${file.name}`}
+                    aria-label={"Details for " + file.name}
                     onClick={() => onDetails(file)}
                   >
-                    <MoreHorizontal size={19} />
+                    <MoreHorizontal size={21} />
                   </button>
                 </td>
               </tr>

@@ -2,27 +2,25 @@ import { useState } from "react";
 import {
   ArrowDownToLine,
   ArrowRight,
-  ArrowUpRight,
+  ArrowUpDown,
   Check,
   ChevronDown,
-  ChevronRight,
-  Clock3,
-  Cloud,
-  FolderClosed,
   History,
   Info,
-  Layers3,
+  LayoutGrid,
+  List,
   LockKeyhole,
-  Plus,
+  PanelRight,
   RotateCcw,
   Search,
-  ShieldCheck,
-  SlidersHorizontal,
   Trash2,
   X,
 } from "lucide-react";
 import { FileTable, FileTypeIcon } from "./components/FileTable";
+import { FileGrid } from "./components/FileGrid";
+import { FileInspector } from "./components/FileInspector";
 import { Modal } from "./components/Modal";
+import { StorageMap } from "./components/StorageMap";
 import { Sidebar } from "./components/Sidebar";
 import { UploadDialog } from "./components/UploadDialog";
 import {
@@ -39,7 +37,6 @@ import {
 
 type Overlay = "upload" | "providers" | "about" | "activity" | null;
 type Category = "all" | FileKind;
-
 const CATEGORIES: Array<{ id: Category; label: string }> = [
   { id: "all", label: "All files" },
   { id: "document", label: "Documents" },
@@ -51,22 +48,17 @@ function LockedPreview({ onUnlock }: { onUnlock: () => void }) {
   return (
     <main className="locked-page">
       <a className="locked-brand" href="#unlock">
-        <Layers3 size={26} />
+        <span className="brand-mark" aria-hidden="true" />
         OmniStore
       </a>
       <div className="locked-card" id="unlock">
-        <span className="eyebrow">YOUR PERSONAL SPACE</span>
-        <div className="locked-illustration">
-          <div className="lock-orbit orbit-one" />
-          <div className="lock-orbit orbit-two" />
-          <span>
-            <LockKeyhole size={38} strokeWidth={1.4} />
-          </span>
-        </div>
-        <h1>A little peace of mind.</h1>
+        <span className="locked-icon">
+          <LockKeyhole size={32} strokeWidth={1.6} />
+        </span>
+        <h1>Vault locked</h1>
         <p>
-          This is the locked vault preview. In the finished app, your vault
-          passphrase will unlock your files in your browser.
+          This screen hides the file list. Authentication and encryption are not
+          connected in this preview.
         </p>
         <button
           className="button button-primary"
@@ -74,12 +66,9 @@ function LockedPreview({ onUnlock }: { onUnlock: () => void }) {
           onClick={onUnlock}
         >
           Return to vault preview
-          <ArrowRight size={17} />
+          <ArrowRight size={16} />
         </button>
-        <div className="lock-disclaimer">
-          <Info size={14} />
-          Preview only · No authentication or encryption yet
-        </div>
+        <span className="lock-disclaimer">UI preview only</span>
       </div>
     </main>
   );
@@ -94,83 +83,102 @@ export function App() {
   const [sortDirection, setSortDirection] = useState<"newest" | "oldest">(
     "newest",
   );
+  const [layout, setLayout] = useState<"list" | "grid">("list");
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [showInspector, setShowInspector] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [selectedFile, setSelectedFile] = useState<PreviewFile | null>(null);
   const [deletingFile, setDeletingFile] = useState<PreviewFile | null>(null);
   const [toast, setToast] = useState("");
   const [locked, setLocked] = useState(false);
   const [activity, setActivity] = useState<string[]>([
-    "Opened the vault preview with eight sample files.",
+    "Opened the preview with eight sample files.",
   ]);
 
-  const activeFiles = files.filter((file) => !file.trashed);
-  const usedBytes = activeFiles.reduce(
-    (total, file) => total + file.sizeBytes,
-    0,
-  );
-  const expiringFiles = activeFiles.filter(
-    (file) => file.expiresAt - Date.now() <= 7 * DAY_MS,
-  );
   const viewFiles = files.filter((file) =>
     view === "trash"
       ? file.trashed
       : !file.trashed &&
         (view !== "expiring" || file.expiresAt - Date.now() <= 7 * DAY_MS),
   );
-  const matchingFiles = viewFiles.filter(
-    (file) =>
-      file.name.toLowerCase().includes(query.trim().toLowerCase()) &&
-      (category === "all" || file.kind === category) &&
-      (providerFilter === "all" || file.provider === providerFilter),
-  );
-  const visibleFiles = [...matchingFiles].sort((a, b) =>
-    sortDirection === "newest" ? b.addedAt - a.addedAt : a.addedAt - b.addedAt,
-  );
+  const visibleFiles = viewFiles
+    .filter(
+      (file) =>
+        file.name.toLowerCase().includes(query.trim().toLowerCase()) &&
+        (category === "all" || file.kind === category) &&
+        (providerFilter === "all" || file.provider === providerFilter),
+    )
+    .sort((a, b) =>
+      sortDirection === "newest"
+        ? b.addedAt - a.addedAt
+        : a.addedAt - b.addedAt,
+    );
+  const selectedFiles = visibleFiles.filter((file) => selectedIds.has(file.id));
+  const inspectedFile = selectedFiles.length === 1 ? selectedFiles[0] : null;
   const viewTitle =
     view === "trash"
-      ? "A little room to reconsider."
+      ? "Trash"
       : view === "expiring"
-        ? "Nothing stays longer than it should."
-        : "Your files. Your space.";
-  const viewDescription =
-    view === "trash"
-      ? "Restore a sample file, or remove it from this preview."
-      : view === "expiring"
-        ? "A quick look at files reaching the end of their retention period."
-        : "A quieter home for your files, wherever they live.";
+        ? "Expiring soon"
+        : "My files";
 
+  function clearSelection() {
+    setSelectedIds(new Set());
+    setShowInspector(false);
+  }
   function clearFilters() {
     setQuery("");
     setCategory("all");
     setProviderFilter("all");
+    clearSelection();
   }
-
   function navigate(nextView: VaultView) {
     setView(nextView);
     clearFilters();
   }
-
+  function selectFile(file: PreviewFile) {
+    setSelectedIds(new Set([file.id]));
+  }
+  function toggleSelection(id: string) {
+    setSelectedIds((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  function toggleAll() {
+    setSelectedIds(
+      selectedFiles.length === visibleFiles.length
+        ? new Set()
+        : new Set(visibleFiles.map((file) => file.id)),
+    );
+  }
+  function toggleInspector() {
+    if (!inspectedFile) return;
+    if (window.matchMedia("(max-width: 1100px)").matches)
+      setSelectedFile(inspectedFile);
+    else setShowInspector((current) => !current);
+  }
   function lockPreview() {
     setOverlay(null);
     setSelectedFile(null);
     setDeletingFile(null);
     setLocked(true);
   }
-
   function notify(message: string) {
     setToast(message);
     setActivity((current) => [message, ...current].slice(0, 20));
   }
-
   function addFile(file: PreviewFile) {
     setFiles((current) => [file, ...current]);
     setOverlay(null);
     navigate("files");
+    setSelectedIds(new Set([file.id]));
     notify(
-      `${file.name} added to the preview. No file contents were uploaded.`,
+      file.name + " added to the preview. No file contents were uploaded.",
     );
   }
-
   function trashFile(file: PreviewFile) {
     setFiles((current) =>
       current.map((item) =>
@@ -178,9 +186,19 @@ export function App() {
       ),
     );
     setSelectedFile(null);
-    notify(`${file.name} moved to preview trash.`);
+    clearSelection();
+    notify(file.name + " moved to preview trash.");
   }
-
+  function trashSelection() {
+    const ids = new Set(selectedFiles.map((file) => file.id));
+    setFiles((current) =>
+      current.map((file) =>
+        ids.has(file.id) ? { ...file, trashed: true } : file,
+      ),
+    );
+    clearSelection();
+    notify(selectedFiles.length + " files moved to preview trash.");
+  }
   function restoreFile(id: string) {
     setFiles((current) =>
       current.map((file) =>
@@ -188,26 +206,43 @@ export function App() {
       ),
     );
     setSelectedFile(null);
+    clearSelection();
     notify("File restored to the preview vault.");
   }
-
+  function restoreSelection() {
+    const ids = new Set(selectedFiles.map((file) => file.id));
+    setFiles((current) =>
+      current.map((file) =>
+        ids.has(file.id) ? { ...file, trashed: false } : file,
+      ),
+    );
+    clearSelection();
+    notify(selectedFiles.length + " files restored to the preview.");
+  }
   function downloadSampleNote(file: PreviewFile) {
-    const text = `OmniStore UI preview\n\nSample file: ${file.name}\nSample size: ${formatBytes(file.sizeBytes)}\nSample provider: ${PROVIDERS[file.provider].name}\n\nThis is a preview note, not the original file. No real file was retrieved, encrypted, decrypted or uploaded.\n`;
+    const text = [
+      "OmniStore UI preview",
+      "",
+      "Sample file: " + file.name,
+      "Sample size: " + formatBytes(file.sizeBytes),
+      "Sample provider: " + PROVIDERS[file.provider].name,
+      "",
+      "This is a preview note, not the original file. No file was retrieved, encrypted or uploaded.",
+    ].join("\n");
     const url = URL.createObjectURL(
       new Blob([text], { type: "text/plain;charset=utf-8" }),
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = `${file.name}.preview.txt`;
+    link.download = file.name + ".preview.txt";
     document.body.append(link);
     link.click();
     link.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1_000);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     notify(
       "Downloaded a sample note. Original-file downloads are not connected yet.",
     );
   }
-
   if (locked) return <LockedPreview onUnlock={() => setLocked(false)} />;
 
   return (
@@ -219,162 +254,69 @@ export function App() {
         view={view}
         files={files}
         onNavigate={navigate}
+        onUpload={() => setOverlay("upload")}
         onLock={lockPreview}
         onAbout={() => setOverlay("about")}
         onProviders={() => setOverlay("providers")}
       />
       <div className="workspace">
-        <header className="topbar">
-          <div className="breadcrumb">
-            <FolderClosed size={16} />
-            <span>Personal workspace</span>
-            <ChevronRight size={13} />
-            <strong>
-              {view === "trash"
-                ? "Trash"
-                : view === "expiring"
-                  ? "Expiring soon"
-                  : "My vault"}
-            </strong>
-          </div>
-          <div className="topbar-actions">
-            <span className="preview-pill">
-              <i />
-              Design preview
-            </span>
-            <span className="topbar-divider" />
-            <button
-              className="icon-button"
-              type="button"
-              aria-label="View preview activity"
-              onClick={() => setOverlay("activity")}
-            >
-              <History size={19} />
-            </button>
-            <button
-              className="icon-button mobile-lock"
-              type="button"
-              aria-label="Lock vault preview"
-              onClick={lockPreview}
-            >
-              <LockKeyhole size={17} />
-            </button>
-            <button
-              className="topbar-avatar"
-              type="button"
-              aria-label="About Ahmed's preview workspace"
-              onClick={() => setOverlay("about")}
-            >
-              AR
-            </button>
-          </div>
-        </header>
-
         <main className="main-content" id="main-content" tabIndex={-1}>
           <section className="page-heading" aria-label="Vault overview">
             <div>
-              <span className="eyebrow">WELCOME BACK, AHMED</span>
-              <h1>{viewTitle}</h1>
-              <p>{viewDescription}</p>
-            </div>
-            <button
-              className="button button-primary upload-button"
-              type="button"
-              onClick={() => setOverlay("upload")}
-            >
-              <Plus size={19} />
-              Upload file
-            </button>
-          </section>
-
-          <div className="preview-banner">
-            <span className="preview-banner-icon">
-              <Info size={16} />
-            </span>
-            <p>
-              <strong>A first look at your vault.</strong> Sample data only —
-              encryption and cloud storage are not connected.
-            </p>
-            <button type="button" onClick={() => setOverlay("about")}>
-              About preview
-              <ArrowUpRight size={14} />
-            </button>
-          </div>
-
-          <section className="stats-grid" aria-label="Sample vault statistics">
-            <article className="stat-card">
-              <div className="stat-top">
-                <span>Total files</span>
-                <span className="stat-icon">
-                  <FolderClosed size={18} />
-                </span>
-              </div>
-              <div className="stat-value">
-                {activeFiles.length}
-                <span>files</span>
-              </div>
-              <p>Everything in your personal vault</p>
-            </article>
-            <article className="stat-card">
-              <div className="stat-top">
-                <span>Storage used</span>
-                <span className="stat-icon">
-                  <Cloud size={19} />
-                </span>
-              </div>
-              <div className="stat-value">
-                {formatBytes(usedBytes).split(" ")[0]}
-                <span>{formatBytes(usedBytes).split(" ")[1]}</span>
-              </div>
-              <p>
-                Across {new Set(activeFiles.map((file) => file.provider)).size}{" "}
-                sample storage providers
+              <p className="vault-label">
+                Ahmed Rehan <span>/</span> Personal workspace
               </p>
-            </article>
-            <article className="stat-card expiry-card">
-              <div className="stat-top">
-                <span>Expiring soon</span>
-                <span className="stat-icon">
-                  <Clock3 size={19} />
-                </span>
-              </div>
-              <div className="stat-value">
-                {expiringFiles.length}
-                <span>files</span>
-              </div>
-              <button
-                className="stat-link"
-                type="button"
-                onClick={() => navigate("expiring")}
-              >
-                Reaching expiry in the next 7 days
-                <ArrowUpRight size={14} />
-              </button>
-            </article>
-          </section>
-
-          <section className="files-section" aria-labelledby="files-heading">
-            <div className="section-heading">
-              <div>
-                <h2 id="files-heading">
-                  {view === "trash"
-                    ? "Trash"
-                    : view === "expiring"
-                      ? "Expiring soon"
-                      : "Your files"}
-                  <span className="count-badge">{viewFiles.length}</span>
-                </h2>
-                <p>
-                  {view === "trash"
-                    ? "Changes here affect sample metadata only."
-                    : "Organized in one place. Stored across your clouds."}
-                </p>
-              </div>
-              <span className="sample-label">
-                <span />
-                SAMPLE WORKSPACE
-              </span>
+              <h1>{view === "files" ? "Personal vault" : viewTitle}</h1>
+              <p className="vault-summary">
+                {viewFiles.length} {viewFiles.length === 1 ? "file" : "files"}
+                <span>&middot;</span>
+                {formatBytes(
+                  viewFiles.reduce((total, file) => total + file.sizeBytes, 0),
+                )}
+                <span>&middot;</span>
+                {view === "expiring"
+                  ? "Expiring within 7 days"
+                  : view === "trash"
+                    ? "Removed from your vault"
+                    : "Stored across " +
+                      new Set(viewFiles.map((file) => file.provider)).size +
+                      " locations"}
+              </p>
             </div>
+            <div className="heading-tools">
+              <button
+                className="preview-label"
+                type="button"
+                onClick={() => setOverlay("about")}
+              >
+                <span />
+                Interface preview
+              </button>
+              <button
+                className="icon-button"
+                type="button"
+                aria-label="View preview activity"
+                title="Preview activity"
+                onClick={() => setOverlay("activity")}
+              >
+                <History size={18} />
+              </button>
+            </div>
+          </section>
+          {viewFiles.length > 0 && (
+            <StorageMap
+              files={viewFiles}
+              selected={providerFilter}
+              onFilter={(provider) => {
+                setProviderFilter(provider);
+                clearSelection();
+              }}
+            />
+          )}
+          <section className="files-section" aria-labelledby="files-heading">
+            <h2 id="files-heading" className="sr-only">
+              File browser
+            </h2>
             <div className="file-toolbar">
               <div
                 className="category-tabs"
@@ -384,82 +326,223 @@ export function App() {
                 {CATEGORIES.map(({ id, label }) => (
                   <button
                     key={id}
-                    className={`category-tab ${category === id ? "selected" : ""}`}
+                    className={
+                      category === id ? "category-tab selected" : "category-tab"
+                    }
                     type="button"
                     aria-pressed={category === id}
-                    onClick={() => setCategory(id)}
+                    onClick={() => {
+                      setCategory(id);
+                      clearSelection();
+                    }}
                   >
                     {label}
                   </button>
                 ))}
               </div>
               <div className="file-tools">
-                <label className="search-box">
+                <label className="global-search">
                   <Search size={16} />
                   <span className="sr-only">Search files</span>
                   <input
                     type="search"
-                    placeholder="Search files…"
+                    placeholder="Find a file..."
                     value={query}
-                    onChange={(event) => setQuery(event.target.value)}
+                    onChange={(event) => {
+                      setQuery(event.target.value);
+                      clearSelection();
+                    }}
                   />
+                  {query && (
+                    <button
+                      className="icon-button"
+                      type="button"
+                      aria-label="Clear search"
+                      onClick={() => {
+                        setQuery("");
+                        clearSelection();
+                      }}
+                    >
+                      <X size={14} />
+                    </button>
+                  )}
                 </label>
                 <label className="provider-filter">
-                  <SlidersHorizontal size={15} />
                   <span className="sr-only">Filter by provider</span>
                   <select
                     aria-label="Filter by provider"
                     value={providerFilter}
-                    onChange={(event) =>
-                      setProviderFilter(event.target.value as Provider | "all")
-                    }
+                    onChange={(event) => {
+                      setProviderFilter(event.target.value as Provider | "all");
+                      clearSelection();
+                    }}
                   >
-                    <option value="all">All providers</option>
+                    <option value="all">All locations</option>
                     <option value="b2">Backblaze B2</option>
                     <option value="r2">Cloudflare R2</option>
                     <option value="minio">MinIO</option>
                   </select>
-                  <ChevronDown size={13} />
+                  <ChevronDown size={12} />
                 </label>
+                <div className="view-controls">
+                  <button
+                    className="icon-button sort-control"
+                    type="button"
+                    aria-label="Sort by upload date"
+                    title="Reverse upload date order"
+                    onClick={() =>
+                      setSortDirection((current) =>
+                        current === "newest" ? "oldest" : "newest",
+                      )
+                    }
+                  >
+                    <ArrowUpDown size={17} />
+                  </button>
+                  <div
+                    className="view-toggle"
+                    role="group"
+                    aria-label="File layout"
+                  >
+                    <button
+                      type="button"
+                      aria-label="List view"
+                      aria-pressed={layout === "list"}
+                      className={layout === "list" ? "active" : ""}
+                      onClick={() => setLayout("list")}
+                    >
+                      <List size={18} />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Grid view"
+                      aria-pressed={layout === "grid"}
+                      className={layout === "grid" ? "active" : ""}
+                      onClick={() => setLayout("grid")}
+                    >
+                      <LayoutGrid size={16} />
+                    </button>
+                  </div>
+                  <button
+                    className={
+                      showInspector ? "icon-button active" : "icon-button"
+                    }
+                    type="button"
+                    aria-label="Toggle file details"
+                    title={
+                      inspectedFile
+                        ? "View file details"
+                        : "Select one file to view details"
+                    }
+                    disabled={!inspectedFile}
+                    onClick={toggleInspector}
+                  >
+                    <PanelRight size={18} />
+                  </button>
+                </div>
               </div>
             </div>
-            <FileTable
-              files={visibleFiles}
-              isTrash={view === "trash"}
-              sortDirection={sortDirection}
-              onToggleSort={() =>
-                setSortDirection((current) =>
-                  current === "newest" ? "oldest" : "newest",
-                )
+            {selectedFiles.length > 0 && (
+              <div className="selection-toolbar">
+                <button
+                  className="icon-button"
+                  type="button"
+                  aria-label="Clear file selection"
+                  onClick={clearSelection}
+                >
+                  <X size={18} />
+                </button>
+                <strong>{selectedFiles.length} selected</strong>
+                <span className="selection-divider" />
+                {inspectedFile && (
+                  <button
+                    type="button"
+                    onClick={() => downloadSampleNote(inspectedFile)}
+                  >
+                    <ArrowDownToLine size={17} />
+                    <span>Sample note</span>
+                  </button>
+                )}
+                {view === "trash" ? (
+                  <button type="button" onClick={restoreSelection}>
+                    <RotateCcw size={17} />
+                    <span>Restore selected</span>
+                  </button>
+                ) : (
+                  <button type="button" onClick={trashSelection}>
+                    <Trash2 size={17} />
+                    <span>Move to trash</span>
+                  </button>
+                )}
+              </div>
+            )}
+            <div
+              className={
+                showInspector && inspectedFile
+                  ? "file-workbench with-inspector"
+                  : "file-workbench"
               }
-              onDetails={setSelectedFile}
-              onRestore={restoreFile}
-              onClearFilters={clearFilters}
-            />
+            >
+              <div className="file-browser">
+                {layout === "list" ? (
+                  <FileTable
+                    files={visibleFiles}
+                    selectedIds={selectedIds}
+                    isTrash={view === "trash"}
+                    sortDirection={sortDirection}
+                    onToggleSort={() =>
+                      setSortDirection((current) =>
+                        current === "newest" ? "oldest" : "newest",
+                      )
+                    }
+                    onSelect={selectFile}
+                    onToggleSelection={toggleSelection}
+                    onToggleAll={toggleAll}
+                    onDetails={setSelectedFile}
+                    onRestore={restoreFile}
+                    onClearFilters={clearFilters}
+                  />
+                ) : (
+                  <FileGrid
+                    files={visibleFiles}
+                    selectedIds={selectedIds}
+                    isTrash={view === "trash"}
+                    onSelect={selectFile}
+                    onToggleSelection={toggleSelection}
+                    onDetails={setSelectedFile}
+                    onClearFilters={clearFilters}
+                  />
+                )}
+              </div>
+              {showInspector && inspectedFile && (
+                <FileInspector
+                  file={inspectedFile}
+                  onClose={() => setShowInspector(false)}
+                  onTrash={trashFile}
+                  onRestore={restoreFile}
+                  onRemove={setDeletingFile}
+                  onDownload={downloadSampleNote}
+                />
+              )}
+            </div>
             <div className="table-footer">
               <span>
-                Showing {visibleFiles.length} of {viewFiles.length}{" "}
-                {viewFiles.length === 1 ? "file" : "files"}
+                {visibleFiles.length} of {viewFiles.length} files
               </span>
-              <span>
-                <ShieldCheck size={14} />
-                Sample metadata · resets on refresh
-              </span>
+              <span>Sample metadata. Changes reset on refresh.</span>
             </div>
           </section>
-
-          <footer className="workspace-footer">
+          <footer className="preview-footer">
             <span>
-              <Layers3 size={15} />
-              One vault. A world of storage.
+              <Info size={13} />
+              No encryption or cloud transfers in this preview.
             </span>
-            <span>
-              OmniStore<span className="footer-dot">·</span>Interface preview 01
-            </span>
+            <button type="button" onClick={() => setOverlay("about")}>
+              Preview notes
+              <ArrowRight size={13} />
+            </button>
           </footer>
         </main>
       </div>
-
       <div className="toast-region" aria-live="polite" aria-atomic="true">
         {toast && (
           <div className="toast">
@@ -489,8 +572,8 @@ export function App() {
           onClose={() => setOverlay(null)}
         >
           <p className="modal-description">
-            A preview of the providers behind your vault. No live connections
-            are configured in this interface.
+            The sample files are assigned to these locations. No live storage
+            connections are configured.
           </p>
           <div className="provider-list">
             {(Object.keys(PROVIDERS) as Provider[]).map((provider) => (
@@ -517,16 +600,21 @@ export function App() {
       )}
       {overlay === "about" && (
         <Modal
-          title="A first look at OmniStore"
+          title="About the preview"
           titleId="about-heading"
           onClose={() => setOverlay(null)}
         >
           <div className="about-mark">
-            <Layers3 size={31} />
+            <span className="brand-mark" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+              <i />
+            </span>
           </div>
           <p className="modal-description">
-            Your files, across clouds, in one personal vault. This mockup is for
-            refining the experience before connecting the real services.
+            This mockup uses sample metadata. Search, filter, add and organize
+            files to review the interface.
           </p>
           <ul className="about-list">
             <li>

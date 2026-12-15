@@ -17,9 +17,11 @@ npm install
 npm run dev --workspace @omnistore/web
 ```
 
-Open [localhost:5173](http://localhost:5173). Try search, filters, file details, the upload dialog, trash/restore and the lock-screen preview. Sample changes reset on refresh; selected file contents are never read or uploaded.
+Open [localhost:5173](http://localhost:5173). Use the storage map to filter files by provider, or try search, list/grid views, file selection, upload settings, trash/restore and the lock-screen preview. Sample changes reset on refresh; selected file contents are never read or uploaded.
 
 The mockup is on `frontend/vault-ui-mockup`. Refine it before adding encryption, authentication and API integration on their own feature branches.
+
+The vault uses a storage map and a file index: each block represents a sample file, grouped by provider and sized by its byte count. Selecting a location filters the index below it. The interface uses solid green tones without gradients.
 
 ## What we will build
 
