@@ -7,8 +7,10 @@
     "shared"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
-  },
+  "typecheck": "tsc --noEmit",
+  "dev": "npx vercel@69.1.0 dev",
+  "test:vault": "powershell -ExecutionPolicy Bypass -File scripts/test-vault.ps1"
+},
   "devDependencies": {
     "@vercel/node": "^3.2.0",
     "typescript": "^5.6.0"

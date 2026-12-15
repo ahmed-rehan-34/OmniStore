@@ -30,6 +30,21 @@
 
 $ErrorActionPreference = "Stop"
 
+# Load .env.test (repo root) into this session. Existing env vars win.
+$envFile = Join-Path $PSScriptRoot "..\.env.test"
+if (Test-Path $envFile) {
+  Get-Content $envFile | ForEach-Object {
+    $line = $_.Trim()
+    if ($line -eq "" -or $line.StartsWith("#")) { return }
+    $name, $value = $line -split "=", 2
+    $name = $name.Trim()
+    $value = $value.Trim().Trim('"').Trim("'")
+    if (-not (Get-Item "env:$name" -ErrorAction SilentlyContinue)) {
+      Set-Item "env:$name" $value
+    }
+  }
+}
+
 $required = "SUPABASE_URL","SUPABASE_PUBLISHABLE_KEY","TEST_USER_A_EMAIL","TEST_USER_A_PASSWORD","TEST_USER_B_EMAIL","TEST_USER_B_PASSWORD"
 foreach ($v in $required) {
   if (-not (Get-Item "env:$v" -ErrorAction SilentlyContinue)) { throw "Missing env var: $v" }
@@ -92,6 +107,9 @@ Check "GET vault" 200 (Status Get "$base/vault" $tokenA $null)
 $init = Invoke-RestMethod -Method Post -Uri "$base/files/init" `
   -Headers @{ Authorization = "Bearer $tokenA" } -ContentType "application/json" -Body $good
 $confirm = (@{ fileId = $init.fileId } | ConvertTo-Json)
+
+Check "init returns a provider" $true ($init.provider -in "minio","b2","r2")
+Check "init returns a cost"     $true ($init.estimatedCostUsd -ge 0)
 
 Check "B cannot confirm A's file" 404 (Status Post "$base/files/confirm" $tokenB $confirm)
 Check "A confirms own file"       200 (Status Post "$base/files/confirm" $tokenA $confirm)

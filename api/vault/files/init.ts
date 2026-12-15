@@ -22,7 +22,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     !Number.isInteger(retentionDays) || retentionDays <= 0 || retentionDays > MAX_RETENTION_DAYS ||
     !Number.isInteger(expectedReads) || expectedReads < 0 || expectedReads > MAX_EXPECTED_READS
   ) {
-    return res.status(400).json({ error: "bad_request", message: "Invalid input (size must be 1 byte to 100 MB)" });
+    return res.status(400).json({
+      error: "bad_request",
+      message:
+        "Invalid input: size 1 byte to 100 MB, retentionDays 1 to 3650, expectedReads 0 to 1,000,000",
+    });
   }
 
   let placement;
@@ -30,7 +34,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     placement = await recommendPlacement({ sizeBytes, retentionDays, expectedReads });
   } catch (error) {
     console.error("Placement failed:", error);
-    return res.status(502).json({ error: "placement_failed", message: "Could not choose a storage provider" });
+    return res.status(502).json({
+      error: "placement_failed",
+      message: "Could not choose a storage provider",
+    });
   }
   const provider = storageTarget(placement.provider);
   const { estimatedCostUsd } = placement;
@@ -52,7 +59,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     estimated_cost: estimatedCostUsd,
     expires_at: expiresAt,
   });
-  if (fileErr) return res.status(500).json({ error: "db_error", message: fileErr.message });
+  if (fileErr) {
+    console.error("files insert failed:", fileErr.message);
+    return res.status(500).json({ error: "db_error", message: "Could not create the file record" });
+  }
 
   const { error: keyErr } = await admin.from("file_keys").insert({
     file_id: fileId,
@@ -60,11 +70,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     iv,
   });
   if (keyErr) {
-    await admin.from("files").delete().eq("id", fileId); // don't leave an orphan
-    return res.status(500).json({ error: "db_error", message: keyErr.message });
+    console.error("file_keys insert failed:", keyErr.message);
+    // Don't leave an orphan file row behind
+    const { error: cleanupErr } = await admin.from("files").delete().eq("id", fileId);
+    if (cleanupErr) console.error("orphan cleanup failed:", fileId, cleanupErr.message);
+    return res.status(500).json({ error: "db_error", message: "Could not store the file key" });
   }
 
-  // TODO: replace with a real presigned PUT URL (next branch)
+  // TODO: replace with a real presigned PUT URL (next branch: backend/presigned-urls)
   const uploadUrl = `http://localhost:9000/stub/${objectKey}`;
 
   return res.status(200).json({
