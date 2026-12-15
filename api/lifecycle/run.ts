@@ -11,6 +11,7 @@ import { deleteObject } from "./_lib/storage";
 import { getSupabaseAdmin } from "./_lib/supabase";
 
 const DEFAULT_BATCH_LIMIT = 50;
+const DEFAULT_TIME_BUDGET_MS = 8000;
 
 export interface LifecycleFileRecord {
   id: string;
@@ -31,6 +32,7 @@ export interface RunHandlerDeps {
   store?: LifecycleStore;
   deleteObject?: (provider: Provider, objectKey: string) => Promise<void>;
   batchLimit?: number;
+  timeBudgetMs?: number;
   now?: () => Date;
   log?: (line: string) => void;
 }
@@ -150,6 +152,18 @@ async function safelyMarkDeleteFailed(
   }
 }
 
+function resolveTimeBudgetMs(override?: number): number {
+  if (override !== undefined) {
+    return override;
+  }
+  const raw = process.env.LIFECYCLE_TIME_BUDGET_MS?.trim();
+  if (!raw) {
+    return DEFAULT_TIME_BUDGET_MS;
+  }
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_TIME_BUDGET_MS;
+}
+
 /**
  * Runs one bounded expiry and deletion pass across expired and delete_failed files.
  */
@@ -161,6 +175,7 @@ export async function executeLifecycleRun(
   const store = deps.store ?? createSupabaseStore(getSupabaseAdmin());
   const removeObject = deps.deleteObject ?? deleteObject;
   const batchLimit = deps.batchLimit ?? DEFAULT_BATCH_LIMIT;
+  const timeBudgetMs = resolveTimeBudgetMs(deps.timeBudgetMs);
   const log = deps.log ?? ((line: string) => console.log(line));
 
   await store.markExpired(nowFn().toISOString());
@@ -169,8 +184,14 @@ export async function executeLifecycleRun(
   let scanned = 0;
   let deleted = 0;
   let failed = 0;
+  let budgetStopped = false;
 
   for (const file of candidates) {
+    if (nowFn().getTime() - startedAtMs >= timeBudgetMs) {
+      budgetStopped = true;
+      break;
+    }
+
     let claimed = false;
     try {
       claimed = await store.claimForDeletion(file.id);
@@ -233,6 +254,7 @@ export async function executeLifecycleRun(
       deleted,
       failed,
       duration,
+      budgetStopped,
     })
   );
 
