@@ -15,7 +15,8 @@ export async function recommendPlacement(input: PlacementRequest): Promise<Place
   if (!response.ok) throw new Error(`Placement returned ${response.status}`);
 
   const result = (await response.json()) as PlacementResponse;
-  if (!["b2", "r2"].includes(result.provider) || !Number.isFinite(result.estimatedCostUsd))
+  if (!["b2", "r2"].includes(result.provider) ||
+    !Number.isFinite(result.estimatedCostUsd) || result.estimatedCostUsd < 0)
     throw new Error("Placement returned an unexpected response");
   return result;
 }
