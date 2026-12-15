@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
-  <rect width="40" height="40" rx="8" fill="#faf9f6" />
+  <rect width="40" height="40" rx="8" fill="#fbfaf6" />
   <circle
     cx="15"
     cy="20"
     r="10"
     fill="none"
-    stroke="#385b3e"
+    stroke="#18794e"
     stroke-width="3"
   />
   <circle
@@ -13,7 +13,7 @@
     cy="20"
     r="10"
     fill="none"
-    stroke="#8da280"
+    stroke="#93bf4a"
     stroke-width="3"
   />
 </svg>

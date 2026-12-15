@@ -21,8 +21,9 @@ import { FileGrid } from "./components/FileGrid";
 import { FileInspector } from "./components/FileInspector";
 import { Modal } from "./components/Modal";
 import { StorageMap } from "./components/StorageMap";
-import { Sidebar } from "./components/Sidebar";
+import { VaultHeader } from "./components/VaultHeader";
 import { UploadDialog } from "./components/UploadDialog";
+import { useViewNavigation } from "./hooks/useViewNavigation";
 import {
   createSampleFiles,
   DAY_MS,
@@ -75,6 +76,7 @@ function LockedPreview({ onUnlock }: { onUnlock: () => void }) {
 }
 
 export function App() {
+  const { contentRef, transitionTo, cancelTransition } = useViewNavigation();
   const [files, setFiles] = useState(createSampleFiles);
   const [view, setView] = useState<VaultView>("files");
   const [query, setQuery] = useState("");
@@ -136,6 +138,13 @@ export function App() {
     setView(nextView);
     clearFilters();
   }
+  function navigateFromHeader(nextView: VaultView) {
+    if (nextView === view) {
+      cancelTransition();
+      return;
+    }
+    transitionTo(() => navigate(nextView));
+  }
   function selectFile(file: PreviewFile) {
     setSelectedIds(new Set([file.id]));
   }
@@ -161,6 +170,7 @@ export function App() {
     else setShowInspector((current) => !current);
   }
   function lockPreview() {
+    cancelTransition();
     setOverlay(null);
     setSelectedFile(null);
     setDeletingFile(null);
@@ -250,17 +260,22 @@ export function App() {
       <a className="skip-link" href="#main-content">
         Skip to files
       </a>
-      <Sidebar
+      <VaultHeader
         view={view}
         files={files}
-        onNavigate={navigate}
+        onNavigate={navigateFromHeader}
         onUpload={() => setOverlay("upload")}
         onLock={lockPreview}
         onAbout={() => setOverlay("about")}
         onProviders={() => setOverlay("providers")}
       />
       <div className="workspace">
-        <main className="main-content" id="main-content" tabIndex={-1}>
+        <main
+          ref={contentRef}
+          className="main-content"
+          id="main-content"
+          tabIndex={-1}
+        >
           <section className="page-heading" aria-label="Vault overview">
             <div>
               <p className="vault-label">

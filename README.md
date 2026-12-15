@@ -23,6 +23,8 @@ The mockup is on `frontend/vault-ui-mockup`. Refine it before adding encryption,
 
 The vault uses a storage map and a file index: each block represents a sample file, grouped by provider and sized by its byte count. Selecting a location filters the index below it. The interface uses solid green tones without gradients.
 
+The UI polish is on `frontend/vault-ui-polish`: brighter storage colors, a sliding navigation selector, and short page transitions that respect reduced-motion preferences.
+
 ## What we will build
 
 - User sign-in and a private vault.
