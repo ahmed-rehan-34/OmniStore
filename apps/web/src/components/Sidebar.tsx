@@ -1,20 +1,5 @@
-import {
-  ArrowUpRight,
-  Clock3,
-  FolderClosed,
-  HelpCircle,
-  Layers3,
-  LockKeyhole,
-  ShieldCheck,
-  Trash2,
-} from "lucide-react";
-import {
-  formatBytes,
-  PROVIDERS,
-  type PreviewFile,
-  type Provider,
-  type VaultView,
-} from "../mock-data";
+import { ArrowUpRight, Clock3, FolderClosed, HelpCircle, LockKeyhole, Trash2 } from "lucide-react";
+import { DAY_MS, formatBytes, PROVIDERS, type PreviewFile, type Provider, type VaultView } from "../mock-data";
 
 interface SidebarProps {
   view: VaultView;
@@ -25,146 +10,50 @@ interface SidebarProps {
   onProviders: () => void;
 }
 
-export function Sidebar({
-  view,
-  files,
-  onNavigate,
-  onLock,
-  onAbout,
-  onProviders,
-}: SidebarProps) {
+export function Sidebar({ view, files, onNavigate, onLock, onAbout, onProviders }: SidebarProps) {
   const activeFiles = files.filter((file) => !file.trashed);
-  const usedBytes = activeFiles.reduce(
-    (total, file) => total + file.sizeBytes,
-    0,
-  );
-  const expiringCount = activeFiles.filter(
-    (file) => file.expiresAt - Date.now() <= 7 * 86_400_000,
-  ).length;
+  const usedBytes = activeFiles.reduce((total, file) => total + file.sizeBytes, 0);
   const navigation = [
-    {
-      id: "files",
-      label: "My files",
-      icon: FolderClosed,
-      count: activeFiles.length,
-    },
-    {
-      id: "expiring",
-      label: "Expiring soon",
-      icon: Clock3,
-      count: expiringCount,
-    },
-    {
-      id: "trash",
-      label: "Trash",
-      icon: Trash2,
-      count: files.filter((file) => file.trashed).length,
-    },
+    { id: "files", label: "All files", icon: FolderClosed, count: activeFiles.length },
+    { id: "expiring", label: "Expiring soon", icon: Clock3, count: activeFiles.filter((file) => file.expiresAt - Date.now() <= 7 * DAY_MS).length },
+    { id: "trash", label: "Trash", icon: Trash2, count: files.filter((file) => file.trashed).length },
   ] as const;
 
   return (
     <aside className="sidebar" aria-label="Workspace sidebar">
       <a className="brand" href="#main-content" aria-label="OmniStore home">
-        <span className="brand-mark">
-          <Layers3 size={25} strokeWidth={1.7} />
-        </span>
-        <span>
-          OmniStore<span className="brand-caption">YOUR PERSONAL VAULT</span>
-        </span>
+        <span className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></span>
+        <span>OmniStore<span className="brand-caption">STORAGE WORKSPACE</span></span>
       </a>
-
+      <div className="workspace-switcher"><span className="workspace-monogram">A</span><span>Ahmed's vault<small>Personal workspace</small></span><span className="workspace-number">01</span></div>
       <div className="sidebar-navigation">
-        <p className="nav-label">WORKSPACE</p>
+        <p className="nav-label">LIBRARY</p>
         <nav aria-label="Vault navigation">
           {navigation.map(({ id, label, icon: Icon, count }) => (
-            <button
-              key={id}
-              type="button"
-              className={`nav-item ${view === id ? "active" : ""}`}
-              aria-current={view === id ? "page" : undefined}
-              onClick={() => onNavigate(id)}
-            >
-              <Icon size={19} strokeWidth={1.7} />
-              <span>{label}</span>
-              <span className="nav-count">{count}</span>
+            <button key={id} type="button" className={["nav-item", view === id ? "active" : ""].join(" ")} aria-current={view === id ? "page" : undefined} onClick={() => onNavigate(id)}>
+              <Icon size={17} strokeWidth={1.6} /><span>{label}</span><span className="nav-count">{String(count).padStart(2, "0")}</span>
             </button>
           ))}
         </nav>
-        <button className="provider-nav" type="button" onClick={onProviders}>
-          <span className="provider-nav-icon">
-            <Layers3 size={17} />
-          </span>
-          Storage providers
-          <ArrowUpRight size={15} />
-        </button>
       </div>
-
+      <div className="sidebar-providers">
+        <button className="nav-label provider-nav" type="button" onClick={onProviders}><span>STORAGE LOCATIONS</span><ArrowUpRight size={12} /><span className="sr-only">Storage providers</span></button>
+        {(Object.keys(PROVIDERS) as Provider[]).map((provider) => (
+          <button key={provider} className="sidebar-provider" type="button" onClick={onProviders}>
+            <i className={"provider-dot " + provider} /><span>{PROVIDERS[provider].name}</span><small>{activeFiles.filter((file) => file.provider === provider).length}</small>
+          </button>
+        ))}
+        <p className="locations-note">Sample locations. Not connected.</p>
+      </div>
       <div className="sidebar-bottom">
-        <div className="storage-card">
-          <div className="storage-card-heading">
-            <span>Across your clouds</span>
-            <Layers3 size={15} />
-          </div>
-          <p className="storage-total">
-            {formatBytes(usedBytes)}
-            <span>sample storage</span>
-          </p>
-          <div
-            className="storage-bar"
-            role="img"
-            aria-label="Sample storage distribution by provider"
-          >
-            {(Object.keys(PROVIDERS) as Provider[]).map((provider) => {
-              const bytes = activeFiles
-                .filter((file) => file.provider === provider)
-                .reduce((total, file) => total + file.sizeBytes, 0);
-              return (
-                <span
-                  key={provider}
-                  className={`storage-segment ${provider}`}
-                  style={{
-                    flexGrow: bytes,
-                    display: bytes ? undefined : "none",
-                  }}
-                />
-              );
-            })}
-          </div>
-          <div className="storage-legend">
-            <span>
-              <i className="provider-dot b2" />
-              B2
-            </span>
-            <span>
-              <i className="provider-dot r2" />
-              R2
-            </span>
-            <span>
-              <i className="provider-dot minio" />
-              MinIO
-            </span>
-          </div>
-        </div>
-        <button className="sidebar-link" type="button" onClick={onAbout}>
-          <HelpCircle size={17} />
-          About this preview
-        </button>
-        <button
-          className="profile-button"
-          type="button"
-          onClick={onLock}
-          aria-label="Lock vault preview"
-        >
-          <span className="avatar">AR</span>
-          <span className="profile-name">
-            Ahmed Rehan<span>Personal workspace</span>
-          </span>
-          <LockKeyhole size={17} />
-        </button>
-        <div className="sidebar-footnote">
-          <ShieldCheck size={13} />
-          Built around your privacy
-        </div>
+        <div className="storage-summary"><span>Stored across locations</span><strong>{formatBytes(usedBytes)}</strong><div className="storage-bar" role="img" aria-label="Sample storage distribution by provider">
+          {(Object.keys(PROVIDERS) as Provider[]).map((provider) => {
+            const bytes = activeFiles.filter((file) => file.provider === provider).reduce((total, file) => total + file.sizeBytes, 0);
+            return <span key={provider} className={"storage-segment " + provider} style={{ flexGrow: bytes, display: bytes ? undefined : "none" }} />;
+          })}
+        </div></div>
+        <button className="sidebar-link" type="button" onClick={onAbout}><HelpCircle size={16} />Preview notes<ArrowUpRight size={13} /></button>
+        <button className="profile-button" type="button" onClick={onLock} aria-label="Lock vault preview"><span className="avatar">AR</span><span className="profile-name">Ahmed Rehan<span>Personal account</span></span><LockKeyhole size={16} /></button>
       </div>
     </aside>
   );

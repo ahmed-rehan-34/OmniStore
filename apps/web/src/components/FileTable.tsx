@@ -19,6 +19,7 @@ import {
 
 interface FileTableProps {
   files: PreviewFile[];
+  selectedId?: string;
   isTrash: boolean;
   sortDirection: "newest" | "oldest";
   onToggleSort: () => void;
@@ -46,6 +47,7 @@ export function FileTypeIcon({ file }: { file: PreviewFile }) {
 
 export function FileTable({
   files,
+  selectedId,
   isTrash,
   sortDirection,
   onToggleSort,
@@ -121,11 +123,12 @@ export function FileTable({
             );
             const isExpiring = daysLeft <= 7;
             return (
-              <tr key={file.id}>
+              <tr key={file.id} className={file.id === selectedId ? "selected-row" : undefined}>
                 <td>
                   <button
                     className="file-name-button"
                     type="button"
+                    aria-pressed={file.id === selectedId}
                     onClick={() => onDetails(file)}
                   >
                     <FileTypeIcon file={file} />
