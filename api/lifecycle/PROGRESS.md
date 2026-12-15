@@ -1,7 +1,7 @@
 # Lifecycle & Operations Progress
 
 - Task 0: Orient and set up — DONE (`lifecycle/setup` branch created, contract reviewed, `PROGRESS.md` initialized)
-- Task 1: Local MinIO with Docker Compose — TODO
+- Task 1: Local MinIO with Docker Compose — DONE (compose config validated; live run UNVERIFIED — Docker daemon not running)
 - Task 2: Lifecycle skeleton and storage-deletion helper — TODO
 - Task 3: `POST /api/lifecycle/run` — TODO
 - Task 4: Automated tests for lifecycle — TODO
