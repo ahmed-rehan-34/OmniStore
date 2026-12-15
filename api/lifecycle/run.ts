@@ -11,6 +11,7 @@ import { deleteObject } from "./_lib/storage";
 import { getSupabaseAdmin } from "./_lib/supabase";
 
 const DEFAULT_BATCH_LIMIT = 50;
+const RETRY_RESERVED_SLOTS = 10;
 const DEFAULT_TIME_BUDGET_MS = 8000;
 
 export interface LifecycleFileRecord {
@@ -75,6 +76,26 @@ function toSupabaseError(code?: string | null): Error {
   return err;
 }
 
+async function fetchByStatus(
+  client: SupabaseClient,
+  status: Extract<FileStatus, "expired" | "delete_failed">,
+  limit: number
+): Promise<LifecycleFileRecord[]> {
+  if (limit <= 0) {
+    return [];
+  }
+  const { data, error } = await client
+    .from("files")
+    .select("id, provider, object_key, status")
+    .eq("status", status)
+    .order("expires_at", { ascending: true })
+    .limit(limit);
+  if (error) {
+    throw toSupabaseError(error.code);
+  }
+  return (data ?? []) as LifecycleFileRecord[];
+}
+
 /** Creates a LifecycleStore backed by a Supabase service-role client. */
 export function createSupabaseStore(client: SupabaseClient): LifecycleStore {
   return {
@@ -90,16 +111,44 @@ export function createSupabaseStore(client: SupabaseClient): LifecycleStore {
     },
 
     async fetchBatch(limit: number): Promise<LifecycleFileRecord[]> {
-      const { data, error } = await client
-        .from("files")
-        .select("id, provider, object_key, status")
-        .in("status", ["expired", "delete_failed"])
-        .order("expires_at", { ascending: true })
-        .limit(limit);
-      if (error) {
-        throw toSupabaseError(error.code);
+      if (limit <= 0) {
+        return [];
       }
-      return (data ?? []) as LifecycleFileRecord[];
+      // Fetch expired first (oldest first), reserve up to 10 slots for retries,
+      // and allow either group to use any remaining unused capacity.
+      const [expiredRows, failedRows] = await Promise.all([
+        fetchByStatus(client, "expired", limit),
+        fetchByStatus(client, "delete_failed", limit),
+      ]);
+
+      const retryReserve =
+        limit > RETRY_RESERVED_SLOTS
+          ? RETRY_RESERVED_SLOTS
+          : Math.floor(limit / 2);
+      const expiredTarget = limit - retryReserve;
+
+      const selectedExpired = expiredRows.slice(0, expiredTarget);
+      const selectedFailed = failedRows.slice(0, retryReserve);
+      let remaining = limit - selectedExpired.length - selectedFailed.length;
+
+      if (remaining > 0 && expiredRows.length > selectedExpired.length) {
+        const extraExpired = expiredRows.slice(
+          selectedExpired.length,
+          selectedExpired.length + remaining
+        );
+        selectedExpired.push(...extraExpired);
+        remaining -= extraExpired.length;
+      }
+
+      if (remaining > 0 && failedRows.length > selectedFailed.length) {
+        const extraFailed = failedRows.slice(
+          selectedFailed.length,
+          selectedFailed.length + remaining
+        );
+        selectedFailed.push(...extraFailed);
+      }
+
+      return [...selectedExpired, ...selectedFailed];
     },
 
     async claimForDeletion(id: string): Promise<boolean> {

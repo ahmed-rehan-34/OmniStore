@@ -350,23 +350,36 @@ test("4. delete_failed file is retried on the next run and succeeds", async () =
   assert.equal(rows.length, 0);
 });
 
-test("5. missing object in storage (NoSuchKey / 404) counts as success", async () => {
+test("5. missing object in storage (NoSuchKey or NotFound) counts as success", async () => {
   process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
   const { client, rows } = createFakeSupabase([
     {
-      id: "file-missing-obj",
+      id: "file-nosuchkey",
       provider: "minio",
-      object_key: "user-1/already-gone",
-      wrapped_key: "wrapped-gone",
+      object_key: "user-1/already-gone-1",
+      wrapped_key: "wrapped-gone-1",
       status: "expired",
       expires_at: "2026-12-15T00:00:00.000Z",
+    },
+    {
+      id: "file-notfound-code",
+      provider: "r2",
+      object_key: "user-1/already-gone-2",
+      wrapped_key: "wrapped-gone-2",
+      status: "expired",
+      expires_at: "2026-12-15T00:01:00.000Z",
     },
   ]);
 
   const mockS3: S3SendClient = {
-    async send() {
-      const err = new Error("NoSuchKey") as Error & { name: string };
-      err.name = "NoSuchKey";
+    async send(cmd) {
+      if (cmd.input.Key === "user-1/already-gone-1") {
+        const err = new Error("NoSuchKey") as Error & { name: string };
+        err.name = "NoSuchKey";
+        throw err;
+      }
+      const err = new Error("NotFound") as Error & { Code: string };
+      err.Code = "NotFound";
       throw err;
     },
   };
@@ -380,8 +393,48 @@ test("5. missing object in storage (NoSuchKey / 404) counts as success", async (
   });
 
   assert.equal(res.status, 200);
-  assert.deepEqual(res.body, { scanned: 1, deleted: 1, failed: 0 });
+  assert.deepEqual(res.body, { scanned: 2, deleted: 2, failed: 0 });
   assert.equal(rows.length, 0);
+});
+
+test("5b. NoSuchBucket (even with HTTP 404) throws and preserves DB row as delete_failed", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  const { client, rows } = createFakeSupabase([
+    {
+      id: "file-no-bucket",
+      provider: "b2",
+      object_key: "user-1/missing-bucket-obj",
+      wrapped_key: "wrapped-no-bucket",
+      status: "expired",
+      expires_at: "2026-12-15T00:00:00.000Z",
+    },
+  ]);
+
+  const mockS3: S3SendClient = {
+    async send() {
+      const err = new Error("The specified bucket does not exist") as Error & {
+        name: string;
+        $metadata: { httpStatusCode: number };
+      };
+      err.name = "NoSuchBucket";
+      err.$metadata = { httpStatusCode: 404 };
+      throw err;
+    },
+  };
+
+  const res = await callHandler({
+    store: createSupabaseStore(client),
+    deleteObject: (provider, key) =>
+      deleteObject(provider, key, { client: mockS3, bucket: "missing-bucket" }),
+    now: () => new Date("2026-12-16T00:00:00.000Z"),
+    log: () => {},
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { scanned: 1, deleted: 0, failed: 1 });
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].id, "file-no-bucket");
+  assert.equal(rows[0].status, "delete_failed");
 });
 
 test("6. non-expired available files and pending files are never touched", async () => {
@@ -584,4 +637,51 @@ test("10. logs never contain object keys or wrapped keys even on failure", async
   assert.equal(joined.includes(secretWrappedKey), false);
   assert.match(joined, /file-log-storage-fail/);
   assert.match(joined, /StorageTimeout/);
+});
+
+test("11. 60 failing delete_failed files do not starve 5 newly expired files", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  const seedRows: FakeFileRow[] = [];
+  for (let i = 0; i < 60; i += 1) {
+    seedRows.push({
+      id: `failed-${i}`,
+      provider: "b2",
+      object_key: `user-1/perm-fail-${i}`,
+      wrapped_key: `wrapped-fail-${i}`,
+      status: "delete_failed",
+      expires_at: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString(),
+    });
+  }
+  for (let i = 0; i < 5; i += 1) {
+    seedRows.push({
+      id: `new-expired-${i}`,
+      provider: "minio",
+      object_key: `user-1/new-expired-${i}`,
+      wrapped_key: `wrapped-new-${i}`,
+      status: "available",
+      expires_at: new Date(Date.UTC(2026, 11, 15, 0, i)).toISOString(),
+    });
+  }
+
+  const { client, rows } = createFakeSupabase(seedRows);
+  const res = await callHandler({
+    store: createSupabaseStore(client),
+    deleteObject: async (_provider, key) => {
+      if (key.includes("perm-fail-")) {
+        const err = new Error("Permanent failure");
+        err.name = "PermanentStorageError";
+        throw err;
+      }
+    },
+    now: () => new Date("2026-12-16T00:00:00.000Z"),
+    log: () => {},
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { scanned: 50, deleted: 5, failed: 45 });
+  assert.equal(rows.length, 60);
+  assert.equal(
+    rows.some((r) => r.id.startsWith("new-expired-")),
+    false
+  );
 });

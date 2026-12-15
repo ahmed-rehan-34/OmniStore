@@ -118,13 +118,12 @@ function isNotFoundError(err: unknown): boolean {
   const candidate = err as {
     name?: string;
     Code?: string;
-    $metadata?: { httpStatusCode?: number };
   };
   return (
     candidate.name === "NoSuchKey" ||
     candidate.name === "NotFound" ||
     candidate.Code === "NoSuchKey" ||
-    candidate.$metadata?.httpStatusCode === 404
+    candidate.Code === "NotFound"
   );
 }
 
