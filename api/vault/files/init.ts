@@ -60,7 +60,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     expires_at: expiresAt,
   });
   if (fileErr) {
-    console.error("files insert failed:", fileErr.message);
+    console.error("files insert failed:", fileErr.code);
     return res.status(500).json({ error: "db_error", message: "Could not create the file record" });
   }
 
@@ -70,10 +70,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     iv,
   });
   if (keyErr) {
-    console.error("file_keys insert failed:", keyErr.message);
+    console.error("file_keys insert failed:", keyErr.code);
     // Don't leave an orphan file row behind
     const { error: cleanupErr } = await admin.from("files").delete().eq("id", fileId);
-    if (cleanupErr) console.error("orphan cleanup failed:", fileId, cleanupErr.message);
+    if (cleanupErr) console.error("orphan cleanup failed:", fileId, cleanupErr.code);
     return res.status(500).json({ error: "db_error", message: "Could not store the file key" });
   }
 

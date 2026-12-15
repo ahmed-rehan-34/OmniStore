@@ -4,8 +4,10 @@
 #
 # SETUP
 # 1. Start the API in another window from the repo root:
-#      npx vercel dev
-# 2. In THIS PowerShell session (not in a file, never in Git), set the variables.
+#      npm run dev:api
+# 2. Set the variables in THIS PowerShell session, or in an ignored .env.test
+#    at the repo root. Use KEY=value with optional matching outer quotes;
+#    put comments on their own lines. Existing environment variables win.
 #    Use the two test users from Supabase (Authentication -> Users), not real accounts.
 #
 #      $env:SUPABASE_URL             = "https://<project-ref>.supabase.co"
@@ -20,7 +22,7 @@
 #
 # 3. Run from the repo root:
 #      powershell -ExecutionPolicy Bypass -File scripts/test-vault.ps1
-#    or, if you added the npm script:
+#    or:
 #      npm run test:vault
 #
 # NOTES
@@ -33,14 +35,24 @@ $ErrorActionPreference = "Stop"
 # Load .env.test (repo root) into this session. Existing env vars win.
 $envFile = Join-Path $PSScriptRoot "..\.env.test"
 if (Test-Path $envFile) {
+  $envLineNumber = 0
   Get-Content $envFile | ForEach-Object {
+    $envLineNumber++
     $line = $_.Trim()
     if ($line -eq "" -or $line.StartsWith("#")) { return }
-    $name, $value = $line -split "=", 2
-    $name = $name.Trim()
-    $value = $value.Trim().Trim('"').Trim("'")
-    if (-not (Get-Item "env:$name" -ErrorAction SilentlyContinue)) {
-      Set-Item "env:$name" $value
+    if ($line -notmatch '^(?<name>[A-Za-z_][A-Za-z0-9_]*)\s*=(?<value>.*)$') {
+      throw "Invalid .env.test entry at line $envLineNumber (expected KEY=value)"
+    }
+    $name = $Matches.name
+    $value = $Matches.value.Trim()
+    if ($value.Length -ge 2 -and (
+      ($value.StartsWith('"') -and $value.EndsWith('"')) -or
+      ($value.StartsWith("'") -and $value.EndsWith("'"))
+    )) {
+      $value = $value.Substring(1, $value.Length - 2)
+    }
+    if (-not (Test-Path -LiteralPath "Env:$name")) {
+      Set-Item -LiteralPath "Env:$name" -Value $value
     }
   }
 }
@@ -109,7 +121,11 @@ $init = Invoke-RestMethod -Method Post -Uri "$base/files/init" `
 $confirm = (@{ fileId = $init.fileId } | ConvertTo-Json)
 
 Check "init returns a provider" $true ($init.provider -in "minio","b2","r2")
-Check "init returns a cost"     $true ($init.estimatedCostUsd -ge 0)
+$cost = $init.estimatedCostUsd
+$numericCost = $cost -is [int] -or $cost -is [long] -or $cost -is [double] -or $cost -is [decimal]
+Check "init returns a finite, non-negative numeric cost" $true (
+  $numericCost -and -not [double]::IsNaN($cost) -and -not [double]::IsInfinity($cost) -and $cost -ge 0
+)
 
 Check "B cannot confirm A's file" 404 (Status Post "$base/files/confirm" $tokenB $confirm)
 Check "A confirms own file"       200 (Status Post "$base/files/confirm" $tokenA $confirm)
