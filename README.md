@@ -6,7 +6,20 @@ SE-315 Cloud Computing | Track B: Solutions on Cloud
 
 ## Current status
 
-Assignment 1 covered the problem and feasibility; Assignment 2 developed the architecture and economic model. We are now starting implementation. This repository currently contains development documentation; the application and deployment are not built yet.
+Assignment 1 covered the problem and feasibility; Assignment 2 developed the architecture and economic model. Implementation is underway: backend and placement code have started, and the first frontend is an interactive UI mockup. Encryption and live cloud storage are not connected to the UI yet.
+
+## Run the UI preview
+
+From the repository root:
+
+```powershell
+npm install
+npm run dev --workspace @omnistore/web
+```
+
+Open [localhost:5173](http://localhost:5173). Try search, filters, file details, the upload dialog, trash/restore and the lock-screen preview. Sample changes reset on refresh; selected file contents are never read or uploaded.
+
+The mockup is on `frontend/vault-ui-mockup`. Refine it before adding encryption, authentication and API integration on their own feature branches.
 
 ## What we will build
 
@@ -34,10 +47,10 @@ These are the implementation baseline; confirm account access before provisionin
 
 ## Development documents
 
-- [Task division](TASK_DIVISION.md): member responsibilities and collaboration.
-- [Implementation plan](implementation.md): build order, service structure and final submission checklist.
+- [Task division](docs/TASK_DIVISION.md): member responsibilities and collaboration.
+- [Implementation plan](docs/implementation.md): build order, service structure and final submission checklist.
 
-Start with one complete local upload/download flow, then integrate the public providers. Setup commands will be added when runnable code exists.
+After refining the mockup, build one complete local encrypted upload/download flow, then integrate the public providers.
 
 ## Important boundaries
 
