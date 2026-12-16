@@ -8,11 +8,18 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
-import { DAY_MS, type PreviewFile, type VaultView } from "../mock-data";
+import {
+  isCleanup,
+  isExpiring,
+  type VaultFile,
+  type VaultView,
+} from "../lib/files";
 
 interface VaultHeaderProps {
   view: VaultView;
-  files: PreviewFile[];
+  files: VaultFile[];
+  userLabel: string;
+  now: number;
   onNavigate: (view: VaultView) => void;
   onUpload: () => void;
   onLock: () => void;
@@ -23,13 +30,15 @@ interface VaultHeaderProps {
 export function VaultHeader({
   view,
   files,
+  userLabel,
+  now,
   onNavigate,
   onUpload,
   onLock,
   onAbout,
   onProviders,
 }: VaultHeaderProps) {
-  const active = files.filter((file) => !file.trashed);
+  const active = files.filter((file) => !isCleanup(file, now));
   const navigation = [
     {
       id: "files",
@@ -41,14 +50,13 @@ export function VaultHeader({
       id: "expiring",
       label: "Expiring soon",
       icon: Clock3,
-      count: active.filter((file) => file.expiresAt - Date.now() <= 7 * DAY_MS)
-        .length,
+      count: files.filter((file) => isExpiring(file, now)).length,
     },
     {
-      id: "trash",
-      label: "Trash",
+      id: "cleanup",
+      label: "Cleanup",
       icon: Trash2,
-      count: files.filter((file) => file.trashed).length,
+      count: files.filter((file) => isCleanup(file, now)).length,
     },
   ] as const;
   const activeIndex = navigation.findIndex((item) => item.id === view);
@@ -93,8 +101,8 @@ export function VaultHeader({
           <button
             className="icon-button workspace-utility"
             type="button"
-            aria-label="About the preview"
-            title="About the preview"
+            aria-label="About your vault"
+            title="About your vault"
             onClick={onAbout}
           >
             <HelpCircle size={18} />
@@ -110,11 +118,11 @@ export function VaultHeader({
           <button
             className="workspace-avatar"
             type="button"
-            aria-label="Lock vault preview"
-            title="Lock vault preview"
+            aria-label="Lock vault"
+            title="Lock vault"
             onClick={onLock}
           >
-            <span>AR</span>
+            <span>{userLabel.slice(0, 2).toUpperCase()}</span>
             <LockKeyhole size={11} />
           </button>
         </div>

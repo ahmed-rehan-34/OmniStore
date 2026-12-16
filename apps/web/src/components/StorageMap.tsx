@@ -2,11 +2,11 @@ import { ArrowUpRight } from "lucide-react";
 import {
   formatBytes,
   PROVIDERS,
-  type PreviewFile,
+  type VaultFile,
   type Provider,
-} from "../mock-data";
+} from "../lib/files";
 interface StorageMapProps {
-  files: PreviewFile[];
+  files: VaultFile[];
   selected: Provider | "all";
   onFilter: (provider: Provider | "all") => void;
 }
@@ -15,7 +15,7 @@ export function StorageMap({ files, selected, onFilter }: StorageMapProps) {
   return (
     <section
       className={"storage-map " + (selected !== "all" ? "is-filtered" : "")}
-      aria-label="Sample storage distribution"
+      aria-label="Storage distribution"
     >
       <div className="map-heading">
         <h2>Where your files live</h2>

@@ -70,6 +70,125 @@ svg {
   white-space: nowrap;
   border: 0;
 }
+
+/* Account access uses the same paper, green frame and serif heading as the vault. */
+.access-card {
+  max-width: 456px;
+  margin-top: 58px;
+  border-top: 5px solid #167c4e;
+  box-shadow: 0 18px 70px #154f2710;
+}
+.access-card h1 {
+  color: #173e2c;
+}
+.access-card .locked-icon {
+  background: #c9f17d;
+  color: #145e3a;
+  margin-bottom: 12px;
+}
+.access-card > .access-kicker {
+  color: #167c4e;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  margin: 0 0 13px;
+}
+.access-form {
+  text-align: left;
+}
+.access-form fieldset,
+.upload-fields {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.access-form fieldset {
+  display: grid;
+  gap: 18px;
+}
+.access-form label {
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.access-form input:not([type="checkbox"]),
+.form-row input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid #ccd6c7;
+  border-radius: 4px;
+  background: #fff;
+}
+.access-form .access-checkbox {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+.access-checkbox input {
+  flex: 0 0 auto;
+  margin: 4px 0 0;
+  accent-color: #167c4e;
+}
+.access-card .access-switch {
+  display: inline-flex;
+  justify-content: center;
+  margin-top: 23px;
+  font-size: 12px;
+}
+.access-notice {
+  background: #eef4e5;
+  padding: 13px;
+  color: #315839;
+  font-size: 12px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.status-banner {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding: 15px 18px;
+  margin-bottom: 18px;
+  border: 1px solid #cdddba;
+  border-radius: 4px;
+  background: #eef6e5;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.status-banner p {
+  flex: 1;
+}
+.status-banner button {
+  border: 0;
+  background: transparent;
+  font-weight: 600;
+  text-decoration: underline;
+  white-space: nowrap;
+}
+.error-banner {
+  color: #7a3429;
+  background: #fff4ee;
+  border-color: #e6c4b6;
+}
+.list-status {
+  padding: 30px 20px;
+  font-size: 13px;
+  color: #52654d;
+}
+.upload-progress {
+  margin-top: 18px;
+  padding: 12px 15px;
+  background: #e0f4cd;
+  border-left: 3px solid #167c4e;
+  font-size: 12px;
+}
 .skip-link {
   position: fixed;
   top: -100px;

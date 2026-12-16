@@ -1,6 +1,6 @@
 # OmniStore task division
 
-Responsibilities follow the module ownership established in the assignments. Implementation work has not started.
+Responsibilities follow the module ownership established in the assignments. Implementation is underway; each member owns the integration and verification of their module.
 
 ## Member responsibilities
 
