@@ -208,7 +208,7 @@
     padding: 10px 20px 0;
   }
   .workspace-header-inner {
-    grid-template-columns: 1fr auto;
+    grid-template-columns: minmax(0, 1fr) auto;
     gap: 13px;
     padding: 13px 18px;
   }
@@ -269,6 +269,27 @@
   .workspace-header .brand {
     font-size: 21px;
     gap: 8px;
+  }
+}
+
+@media (max-width: 360px) {
+  .workspace-header-inner {
+    padding-inline: 12px;
+    gap: 12px;
+  }
+  .workspace-header .brand {
+    font-size: 18px;
+    gap: 6px;
+  }
+  .workspace-tab {
+    font-size: 10px;
+    gap: 4px;
+    padding-inline: 2px;
+  }
+  .workspace-tab-count {
+    min-width: 14px;
+    padding-inline: 3px;
+    font-size: 7px;
   }
 }
 
