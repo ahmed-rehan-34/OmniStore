@@ -27,7 +27,7 @@ VITE_SUPABASE_ANON_KEY=your-public-anon-or-publishable-key
 
 Keep service-role keys, storage credentials and Placement secrets in the backend environment only. Every `VITE_` value is public in the built application. Restart Vite after changing frontend variables.
 
-Configure the backend using [.env.example](.env.example), apply [the database schema](api/vault/schema.sql), and start the two processes in separate terminals:
+Configure the backend in a root `.env` using [.env.example](.env.example), apply [the database schema](api/vault/schema.sql), and start the two processes in separate terminals. The local Vercel API reads this root `.env`; keep the frontend's public settings in `apps/web/.env.local`:
 
 ```powershell
 npm run dev:api
