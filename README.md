@@ -6,24 +6,70 @@ SE-315 Cloud Computing | Track B: Solutions on Cloud
 
 ## Current status
 
-Assignment 1 covered the problem and feasibility; Assignment 2 developed the architecture and economic model. Implementation is underway: backend and placement code have started, and the first frontend is an interactive UI mockup. Encryption and live cloud storage are not connected to the UI yet.
+The approved vault design is implemented as a React frontend with Supabase sign-in, vault setup/unlock, browser encryption, and API clients for file upload, download and deletion. The green storage map, file index, filters, list/grid views and smooth navigation are retained. The application starts with real account access; it does not insert sample files.
 
-## Run the UI preview
+**Backend integration is still in progress.** Main currently has vault records and upload metadata endpoints, but upload URLs are placeholders, confirm does not verify stored objects, and file list/download/delete endpoints are not implemented yet. The frontend reports these gaps as errors. Its complete workflow is verified against intercepted HTTP responses, not live cloud storage.
 
-From the repository root:
+## Run locally
+
+Use Node.js 22.12+ (or 24+) and install from the repository root:
 
 ```powershell
-npm install
+npm ci
+```
+
+Create `apps/web/.env.local` with your Supabase **public** configuration:
+
+```dotenv
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_ANON_KEY=your-public-anon-or-publishable-key
+```
+
+Keep service-role keys, storage credentials and Placement secrets in the backend environment only. Every `VITE_` value is public in the built application. Restart Vite after changing frontend variables.
+
+Configure the backend in a root `.env` using [.env.example](.env.example), apply [the database schema](api/vault/schema.sql), and start the two processes in separate terminals. The local Vercel API reads this root `.env`; keep the frontend's public settings in `apps/web/.env.local`:
+
+```powershell
+npm run dev:api
+```
+
+```powershell
 npm run dev --workspace @omnistore/web
 ```
 
-Open [localhost:5173](http://localhost:5173). Use the storage map to filter files by provider, or try search, list/grid views, file selection, upload settings, trash/restore and the lock-screen preview. Sample changes reset on refresh; selected file contents are never read or uploaded.
+Open [localhost:5173](http://localhost:5173). Vite forwards `/api` requests to `127.0.0.1:3000`. In a deployed build, API requests use the application's origin. On Vercel, keep the repository root as the project root, build with `npm run build --workspace @omnistore/web`, and use `apps/web/dist` as the output directory so root `api/` functions deploy alongside the frontend. Set both public frontend variables before building.
 
-The mockup is on `frontend/vault-ui-mockup`. Refine it before adding encryption, authentication and API integration on their own feature branches.
+Create an account or use an existing Supabase email/password account. If email confirmation is enabled, confirm the email before signing in. Then create a **separate vault passphrase** of at least 12 characters and save it somewhere safe. Refreshing requires signing in and unlocking again; sessions and vault keys are held in memory. Locking or 15 minutes without keyboard/pointer activity closes the workspace and cancels in-flight frontend operations.
 
-The vault uses a storage map and a file index: each block represents a sample file, grouped by provider and sized by its byte count. Selecting a location filters the index below it. The interface uses solid green tones without gradients.
+The former Trash view is now **Cleanup**: the agreed API schedules permanent deletion and has no restore operation. Pending uploads cannot be downloaded. Expected downloads means the total over the selected retention period. Stored sizes include the encryption tag; the maximum plaintext size is 104,857,584 bytes (100 MiB minus 16 bytes).
 
-The UI polish is on `frontend/vault-ui-polish`: brighter storage colors, a sliding navigation selector, and short page transitions that respect reduced-motion preferences.
+## Verify the frontend
+
+```powershell
+npm test
+npm run typecheck
+npm run test --workspace @omnistore/web
+npm run build --workspace @omnistore/web
+npx playwright install chromium
+npm run test:e2e --workspace @omnistore/web
+```
+
+For an installed Chrome instead of Playwright Chromium, set `$env:PLAYWRIGHT_CHANNEL = 'chrome'` before the browser test command. Browser tests launch an isolated Vite server on port 5174 with disposable public configuration and intercept Auth, Vault and storage HTTP requests. No real accounts or provider credentials are used. They test creation/unlock, encrypted transfers, original-byte download, deletion confirmation, failed transfers, API failures, mobile layout and cancellation during auto-lock. Screenshots and failure traces are ignored under `apps/web/test-results/`.
+
+The backend owner still needs to implement these existing [contract](docs/api-contract.md) routes and provide working presigned URLs with browser CORS support:
+
+| Capability | Required backend work |
+| --- | --- |
+| File browser | `GET /api/vault/files` returning `ListFilesResponse` |
+| Upload | Real signed PUT URL from `init`; verify the stored object in `confirm` |
+| Download | `GET /api/vault/files/download?id=` returning `DownloadResponse` |
+| Deletion | `DELETE /api/vault/files?id=` returning `deleting`; Lifecycle performs cleanup |
+
+### Encryption format v1
+
+The existing contract fields contain opaque strings; the backend must store and return them unchanged. The browser uses AES-256-GCM with random 12-byte nonces and 128-bit tags. A random 16-byte salt and PBKDF2-HMAC-SHA-256 (600,000 iterations) derive a passphrase key that wraps the random vault key. Each file has a separate random key wrapped by the vault key; filenames are encrypted with the vault key so the file list can be decrypted without downloading file keys.
+
+`encryptedName` and `wrappedKey` are JSON strings `{v:1,iv,data}`, with standard base64 for the nonce and authenticated ciphertext. `wrappedVaultKey` uses the same envelope plus `iterations:600000`; `kdfSalt` and the file's separate `iv` are standard base64. Additional authenticated data is UTF-8 `omnistore:<purpose>:v1`, where purpose is `vault`, `key`, `name` or `file`. Uploaded bytes are raw AES-GCM ciphertext with the tag appended. Unknown versions or failed authentication are rejected. Existing dummy vault records from backend smoke tests are not compatible; use a fresh disposable account for integration.
 
 ## What we will build
 
@@ -54,7 +100,7 @@ These are the implementation baseline; confirm account access before provisionin
 - [Task division](docs/TASK_DIVISION.md): member responsibilities and collaboration.
 - [Implementation plan](docs/implementation.md): build order, service structure and final submission checklist.
 
-After refining the mockup, build one complete local encrypted upload/download flow, then integrate the public providers.
+Next, connect the remaining backend storage routes and verify one complete encrypted upload/download against MinIO before integrating the public providers.
 
 ## Important boundaries
 

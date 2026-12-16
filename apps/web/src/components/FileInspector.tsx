@@ -1,33 +1,35 @@
-import { ArrowDownToLine, Clock3, RotateCcw, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, Clock3, Trash2, X } from "lucide-react";
 import { FileTypeIcon } from "./FileTable";
 import {
   DAY_MS,
+  canDownload,
+  STATUS_LABELS,
   formatBytes,
   formatDate,
   PROVIDERS,
-  type PreviewFile,
-} from "../mock-data";
+  type VaultFile,
+} from "../lib/files";
 
 interface FileInspectorProps {
-  file: PreviewFile;
+  file: VaultFile;
   onClose: () => void;
-  onTrash: (file: PreviewFile) => void;
-  onRestore: (id: string) => void;
-  onRemove: (file: PreviewFile) => void;
-  onDownload: (file: PreviewFile) => void;
+  busy: boolean;
+  now: number;
+  onDelete: (file: VaultFile) => void;
+  onDownload: (file: VaultFile) => void;
 }
 
 export function FileInspector({
   file,
   onClose,
-  onTrash,
-  onRestore,
-  onRemove,
+  busy,
+  now,
+  onDelete,
   onDownload,
 }: FileInspectorProps) {
   const daysLeft = Math.max(
     0,
-    Math.ceil((file.expiresAt - Date.now()) / DAY_MS),
+    Math.ceil((Date.parse(file.expiresAt) - now) / DAY_MS),
   );
   return (
     <aside className="file-inspector" aria-label="Selected file details">
@@ -44,7 +46,7 @@ export function FileInspector({
       </div>
       <div className={"file-cover " + file.kind}>
         <FileTypeIcon file={file} />
-        <span>Sample file</span>
+        <span>Encrypted file</span>
       </div>
       <h3>{file.name}</h3>
       <p className="inspector-subtitle">
@@ -66,7 +68,7 @@ export function FileInspector({
         </div>
         <div>
           <dt>Status</dt>
-          <dd>{file.trashed ? "In trash" : "Sample metadata"}</dd>
+          <dd>{STATUS_LABELS[file.status]}</dd>
         </div>
       </dl>
       <div className={"retention-detail " + (daysLeft <= 7 ? "due" : "")}>
@@ -74,48 +76,27 @@ export function FileInspector({
         <span>{daysLeft} days left in retention</span>
       </div>
       <div className="inspector-actions">
-        {file.trashed ? (
-          <>
-            <button
-              className="button button-secondary"
-              type="button"
-              onClick={() => onRestore(file.id)}
-            >
-              <RotateCcw size={17} />
-              Restore
-            </button>
-            <button
-              className="text-action danger"
-              type="button"
-              onClick={() => onRemove(file)}
-            >
-              <Trash2 size={16} />
-              Remove from preview
-            </button>
-          </>
-        ) : (
-          <>
-            <button
-              className="button button-secondary"
-              type="button"
-              onClick={() => onDownload(file)}
-            >
-              <ArrowDownToLine size={17} />
-              Download sample note
-            </button>
-            <button
-              className="text-action"
-              type="button"
-              onClick={() => onTrash(file)}
-            >
-              <Trash2 size={16} />
-              Move to trash
-            </button>
-          </>
-        )}
+        <button
+          className="button button-secondary"
+          type="button"
+          disabled={busy || !canDownload(file, now) || file.nameUnreadable}
+          onClick={() => onDownload(file)}
+        >
+          <ArrowDownToLine size={17} />
+          {busy ? "Working..." : "Download"}
+        </button>
+        <button
+          className="text-action"
+          type="button"
+          disabled={busy || file.status === "deleting"}
+          onClick={() => onDelete(file)}
+        >
+          <Trash2 size={16} />
+          Delete file
+        </button>
       </div>
       <p className="inspector-footnote">
-        The original file is not stored in this preview.
+        Downloads are decrypted on your device. Deletion is permanent.
       </p>
     </aside>
   );

@@ -1,28 +1,28 @@
 import { MoreHorizontal } from "lucide-react";
 import { FileTypeIcon, EmptyFiles } from "./FileTable";
-import { formatBytes, PROVIDERS, type PreviewFile } from "../mock-data";
+import { formatBytes, PROVIDERS, type VaultFile } from "../lib/files";
 
 interface FileGridProps {
-  files: PreviewFile[];
+  files: VaultFile[];
   selectedIds: Set<string>;
-  isTrash: boolean;
-  onSelect: (file: PreviewFile) => void;
+  isCleanup: boolean;
+  onSelect: (file: VaultFile) => void;
   onToggleSelection: (id: string) => void;
-  onDetails: (file: PreviewFile) => void;
+  onDetails: (file: VaultFile) => void;
   onClearFilters: () => void;
 }
 
 export function FileGrid({
   files,
   selectedIds,
-  isTrash,
+  isCleanup,
   onSelect,
   onToggleSelection,
   onDetails,
   onClearFilters,
 }: FileGridProps) {
   if (!files.length)
-    return <EmptyFiles isTrash={isTrash} onClearFilters={onClearFilters} />;
+    return <EmptyFiles isCleanup={isCleanup} onClearFilters={onClearFilters} />;
   return (
     <div className="file-grid" role="list" aria-label="Vault file grid">
       {files.map((file) => (

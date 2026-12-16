@@ -8,31 +8,31 @@ import {
   FileText,
   FolderSearch,
   MoreHorizontal,
-  RotateCcw,
 } from "lucide-react";
 import {
   DAY_MS,
   formatBytes,
   formatDate,
   PROVIDERS,
-  type PreviewFile,
-} from "../mock-data";
+  STATUS_LABELS,
+  type VaultFile,
+} from "../lib/files";
 
 interface FileTableProps {
-  files: PreviewFile[];
+  files: VaultFile[];
   selectedIds: Set<string>;
-  isTrash: boolean;
+  isCleanup: boolean;
+  now: number;
   sortDirection: "newest" | "oldest";
   onToggleSort: () => void;
-  onSelect: (file: PreviewFile) => void;
+  onSelect: (file: VaultFile) => void;
   onToggleSelection: (id: string) => void;
   onToggleAll: () => void;
-  onDetails: (file: PreviewFile) => void;
-  onRestore: (id: string) => void;
+  onDetails: (file: VaultFile) => void;
   onClearFilters: () => void;
 }
 
-export function FileTypeIcon({ file }: { file: PreviewFile }) {
+export function FileTypeIcon({ file }: { file: VaultFile }) {
   const Icon =
     file.kind === "image"
       ? FileImage
@@ -50,10 +50,10 @@ export function FileTypeIcon({ file }: { file: PreviewFile }) {
 }
 
 export function EmptyFiles({
-  isTrash,
+  isCleanup,
   onClearFilters,
 }: {
-  isTrash: boolean;
+  isCleanup: boolean;
   onClearFilters: () => void;
 }) {
   return (
@@ -63,9 +63,9 @@ export function EmptyFiles({
       </span>
       <h3>No files here yet</h3>
       <p>
-        {isTrash
-          ? "Files you move to trash will appear here."
-          : "Try another search or clear your filters."}
+        {isCleanup
+          ? "Expired files and deletion requests will appear here."
+          : "Upload your first file, or clear your filters to see more."}
       </p>
       <button
         className="button button-secondary"
@@ -81,14 +81,14 @@ export function EmptyFiles({
 export function FileTable({
   files,
   selectedIds,
-  isTrash,
+  isCleanup,
+  now,
   sortDirection,
   onToggleSort,
   onSelect,
   onToggleSelection,
   onToggleAll,
   onDetails,
-  onRestore,
   onClearFilters,
 }: FileTableProps) {
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -99,7 +99,7 @@ export function FileTable({
         selectedCount > 0 && selectedCount < files.length;
   }, [selectedCount, files.length]);
   if (!files.length)
-    return <EmptyFiles isTrash={isTrash} onClearFilters={onClearFilters} />;
+    return <EmptyFiles isCleanup={isCleanup} onClearFilters={onClearFilters} />;
   return (
     <div
       className="table-scroll"
@@ -109,7 +109,7 @@ export function FileTable({
     >
       <table className="file-table">
         <caption className="sr-only">
-          Sample files in your {isTrash ? "trash" : "vault"}
+          Files in your {isCleanup ? "cleanup queue" : "vault"}
         </caption>
         <thead>
           <tr>
@@ -129,7 +129,7 @@ export function FileTable({
               Location
             </th>
             <th className="size-cell" scope="col">
-              File size
+              Stored size
             </th>
             <th
               className="date-cell"
@@ -153,7 +153,7 @@ export function FileTable({
               </button>
             </th>
             <th className="retention-cell" scope="col">
-              Retention
+              Status / retention
             </th>
             <th className="file-actions" scope="col">
               <span className="sr-only">Actions</span>
@@ -164,7 +164,7 @@ export function FileTable({
           {files.map((file) => {
             const daysLeft = Math.max(
               0,
-              Math.ceil((file.expiresAt - Date.now()) / DAY_MS),
+              Math.ceil((Date.parse(file.expiresAt) - now) / DAY_MS),
             );
             return (
               <tr
@@ -214,21 +214,14 @@ export function FileTable({
                   <span
                     className={"retention " + (daysLeft <= 7 ? "expiring" : "")}
                   >
-                    {daysLeft} days left
+                    {file.status !== "available"
+                      ? STATUS_LABELS[file.status]
+                      : daysLeft === 0
+                        ? "Expired"
+                        : `${daysLeft} days left`}
                   </span>
                 </td>
                 <td className="file-actions">
-                  {isTrash && (
-                    <button
-                      className="icon-button restore-button"
-                      type="button"
-                      aria-label={"Restore " + file.name}
-                      title="Restore file"
-                      onClick={() => onRestore(file.id)}
-                    >
-                      <RotateCcw size={17} />
-                    </button>
-                  )}
                   <button
                     className="icon-button"
                     type="button"
