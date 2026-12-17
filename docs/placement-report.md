@@ -40,6 +40,10 @@ storage but nothing for downloads, so rarely read files go to B2 and heavily rea
 
 Operating cost uses the Assignment 2 customer model: 40, 300 and 1,500 customers storing 36 GB each. Those customer counts are different from the 10, 100 and 500 virtual users in the load test, because Assignment 2 treats the virtual users as a stress envelope, not as customers.
 
+### 2.2b Paced run (Assignment 2 definition)
+
+Assignment 2 defines each virtual user as one request every 10 s, so 10, 100 and 500 users send 1, 10 and 50 requests per second. The back-to-back run above is a much harder stress test than that. **TODO:** run `npx tsx evaluation/load.ts --paced`, paste the table from `evaluation/load-results-paced-local.md` here and say whether Assignment 2's p95 targets were met (Table 5.2: 500, 800 and 1,200 ms; Section 2.6 says 500 ms normal and 1,000 ms peak, so confirm which the team uses).
+
 ### 2.3 Explanation (scaling, bottlenecks, idle resources)
 
 **As load rises.** Throughput rose from 1,267 to 2,783 requests per second between Low and Normal,
@@ -94,6 +98,6 @@ Likely questions and short answers:
 |---|---|---|
 | Dashboard shows real data | Armaghan: `GET /api/vault/files` returning `costSummary`. Ahmed: render `<CostComparison />` | Take a screenshot |
 | Deployed experiments | Armaghan's deployed address | `load.ts --remote`; copy CPU, memory and executions from Vercel |
-| Paced load test | Nothing (my own work) | Assignment 2 defines each virtual user as 1 request every 10 s (1, 10 and 50 req/s); `load.ts` sends back-to-back. Add a paced mode and compare p95 with Assignment 2's targets |
+| Paced load test | Run on your laptop | `npx tsx evaluation/load.ts --paced` (one request per user every 10 s, as Assignment 2 defines it). Compare p95 with Assignment 2's targets and add the table to section 2.2 |
 | Real-provider savings check | Real B2 and R2 uploads | Compare modelled and billed cost |
 | Evidence pack | Final deployment | Save screenshots and logs with the tested commit; redact secrets |
