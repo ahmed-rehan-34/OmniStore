@@ -1,8 +1,15 @@
-import { DeleteObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  DeleteObjectCommand,
+  ListObjectVersionsCommand,
+  type ListObjectVersionsCommandOutput,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import type { Provider } from "../../../shared/src/index";
 
+export type StorageS3Command = DeleteObjectCommand | ListObjectVersionsCommand;
+
 export interface S3SendClient {
-  send(command: DeleteObjectCommand): Promise<unknown>;
+  send(command: StorageS3Command): Promise<unknown>;
 }
 
 export interface ProviderStorageConfig {
@@ -27,6 +34,10 @@ interface ProviderEnvSpec {
   secretKeyVar: string;
   forcePathStyle: boolean;
   resolveRegion: (endpoint: string) => string;
+}
+
+interface ObjectVersionTarget {
+  versionId?: string;
 }
 
 const PROVIDER_ENV_SPECS: Record<Provider, ProviderEnvSpec> = {
@@ -111,25 +122,180 @@ export function createS3Client(config: ProviderStorageConfig): S3Client {
   });
 }
 
-function isNotFoundError(err: unknown): boolean {
+function getErrorCodeOrName(err: unknown): {
+  name?: string;
+  code?: string;
+  statusCode?: number;
+  message?: string;
+} {
   if (!err || typeof err !== "object") {
-    return false;
+    return {};
   }
   const candidate = err as {
-    name?: string;
-    Code?: string;
+    name?: unknown;
+    Code?: unknown;
+    message?: unknown;
+    $metadata?: { httpStatusCode?: unknown };
   };
+  return {
+    name: typeof candidate.name === "string" ? candidate.name : undefined,
+    code: typeof candidate.Code === "string" ? candidate.Code : undefined,
+    statusCode:
+      typeof candidate.$metadata?.httpStatusCode === "number"
+        ? candidate.$metadata.httpStatusCode
+        : undefined,
+    message:
+      typeof candidate.message === "string" ? candidate.message : undefined,
+  };
+}
+
+function isNotFoundError(err: unknown): boolean {
+  const { name, code } = getErrorCodeOrName(err);
   return (
-    candidate.name === "NoSuchKey" ||
-    candidate.name === "NotFound" ||
-    candidate.Code === "NoSuchKey" ||
-    candidate.Code === "NotFound"
+    name === "NoSuchKey" ||
+    name === "NoSuchVersion" ||
+    name === "NotFound" ||
+    code === "NoSuchKey" ||
+    code === "NoSuchVersion" ||
+    code === "NotFound"
   );
 }
 
+function isVersioningUnsupportedError(err: unknown): boolean {
+  const { name, code, statusCode, message } = getErrorCodeOrName(err);
+  if (name === "NoSuchBucket" || code === "NoSuchBucket") {
+    return false;
+  }
+  const unsupportedCodes = new Set([
+    "NotImplemented",
+    "UnsupportedOperation",
+    "MethodNotAllowed",
+    "VersioningNotSupported",
+    "VersioningNotEnabled",
+  ]);
+  if (
+    (name && unsupportedCodes.has(name)) ||
+    (code && unsupportedCodes.has(code)) ||
+    statusCode === 501
+  ) {
+    return true;
+  }
+  if (message) {
+    return (
+      /versioning.*(not\s+(supported|enabled|available)|unsupported)/i.test(
+        message
+      ) || /not\s+implemented/i.test(message)
+    );
+  }
+  return false;
+}
+
+async function deleteSingleObject(
+  client: S3SendClient,
+  bucket: string,
+  objectKey: string,
+  versionId?: string
+): Promise<void> {
+  try {
+    await client.send(
+      new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: objectKey,
+        ...(versionId !== undefined ? { VersionId: versionId } : {}),
+      })
+    );
+  } catch (err) {
+    if (isNotFoundError(err)) {
+      return;
+    }
+    throw err;
+  }
+}
+
+async function listExactObjectVersions(
+  client: S3SendClient,
+  bucket: string,
+  objectKey: string
+): Promise<ObjectVersionTarget[]> {
+  const targets: ObjectVersionTarget[] = [];
+  let keyMarker: string | undefined;
+  let versionIdMarker: string | undefined;
+
+  while (true) {
+    const response = (await client.send(
+      new ListObjectVersionsCommand({
+        Bucket: bucket,
+        Prefix: objectKey,
+        ...(keyMarker !== undefined ? { KeyMarker: keyMarker } : {}),
+        ...(versionIdMarker !== undefined
+          ? { VersionIdMarker: versionIdMarker }
+          : {}),
+      })
+    )) as ListObjectVersionsCommandOutput;
+
+    for (const version of response.Versions ?? []) {
+      if (version.Key === objectKey) {
+        targets.push({ versionId: version.VersionId });
+      }
+    }
+
+    for (const marker of response.DeleteMarkers ?? []) {
+      if (marker.Key === objectKey) {
+        targets.push({ versionId: marker.VersionId });
+      }
+    }
+
+    if (!response.IsTruncated) {
+      break;
+    }
+
+    if (!response.NextKeyMarker && !response.NextVersionIdMarker) {
+      throw new Error(
+        "Truncated ListObjectVersions response missing pagination markers"
+      );
+    }
+
+    keyMarker = response.NextKeyMarker;
+    versionIdMarker = response.NextVersionIdMarker;
+  }
+
+  return targets;
+}
+
+async function deleteAllVersions(
+  provider: "b2" | "minio",
+  client: S3SendClient,
+  bucket: string,
+  objectKey: string
+): Promise<void> {
+  let targets: ObjectVersionTarget[];
+  try {
+    targets = await listExactObjectVersions(client, bucket, objectKey);
+  } catch (err) {
+    if (provider === "minio" && isVersioningUnsupportedError(err)) {
+      await deleteSingleObject(client, bucket, objectKey);
+      return;
+    }
+    throw err;
+  }
+
+  if (targets.length === 0) {
+    return;
+  }
+
+  for (const target of targets) {
+    await deleteSingleObject(client, bucket, objectKey, target.versionId);
+  }
+
+  const remaining = await listExactObjectVersions(client, bucket, objectKey);
+  if (remaining.length > 0) {
+    throw new Error("Object versions remain after deletion");
+  }
+}
+
 /**
- * Deletes an object from the target storage provider.
- * Treats already-missing objects (NoSuchKey / 404) as success.
+ * Deletes an object (and all of its stored versions/delete markers on B2 and MinIO)
+ * from the target storage provider. Treats NoSuchKey/NoSuchVersion/NotFound as success.
  */
 export async function deleteObject(
   provider: Provider,
@@ -149,17 +315,11 @@ export async function deleteObject(
     client ??= createS3Client(config);
   }
 
-  try {
-    await client.send(
-      new DeleteObjectCommand({
-        Bucket: bucket,
-        Key: objectKey,
-      })
-    );
-  } catch (err) {
-    if (isNotFoundError(err)) {
-      return;
-    }
-    throw err;
+  if (provider === "r2") {
+    // R2 versioning behaviour unverified
+    await deleteSingleObject(client, bucket, objectKey);
+    return;
   }
+
+  await deleteAllVersions(provider, client, bucket, objectKey);
 }

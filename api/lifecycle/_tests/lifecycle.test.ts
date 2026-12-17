@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { ListObjectVersionsCommand } from "@aws-sdk/client-s3";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type { FileStatus, Provider } from "../../../shared/src/index";
@@ -371,8 +372,18 @@ test("5. missing object in storage (NoSuchKey or NotFound) counts as success", a
     },
   ]);
 
+  let listCalls = 0;
   const mockS3: S3SendClient = {
     async send(cmd) {
+      if (cmd instanceof ListObjectVersionsCommand) {
+        listCalls += 1;
+        if (listCalls === 1) {
+          return {
+            Versions: [{ Key: "user-1/already-gone-1", VersionId: "v1" }],
+          };
+        }
+        return { Versions: [], DeleteMarkers: [] };
+      }
       if (cmd.input.Key === "user-1/already-gone-1") {
         const err = new Error("NoSuchKey") as Error & { name: string };
         err.name = "NoSuchKey";
