@@ -1,68 +1,87 @@
-# Economic analysis (modelled)
+# Economic analysis (modelled, built on the Assignment 2 model)
 
-Storage prices dated 2026-12-13; hosting prices checked 2026-12-13. All figures are **modelled at list prices**, not invoices. Provider free tiers are ignored, so the Low load could really cost less.
+Storage prices dated 2026-12-13 (the Placement price table). Assignment 2 read prices on 5 December 2026. All figures are **modelled**, not invoices. Hosting formulas and the customer model come from Assignment 2, Appendix B.
 
-## Assumptions
-- Each user stores 20 files of 50 MB (1 GB), kept 30 days, so a month of use is one retention period.
-- Light use: each file is downloaded 1 time. Heavy use: 10 times.
-- Customer charge: $0.50, $1.00, $2.00 per user per month (main case $1.00).
-- Fixed hosting: Vercel Pro, 1 seat $20.00, Supabase Pro $25.00 = $45.00 per month.
+## Assumptions (from Assignment 2)
+- Customers: Low 40, Normal 300, Peak 1500 (hypothetical). Each stores 36 GB on average, in 5 MB objects.
+- OmniStore charges $0.03 per GB-month, billed yearly. 10% of stored volume is uploaded each month.
+- Reads per month: archive 70% x 0.1, occasional 25% x 1, frequent 5% x 8 (blended 0.72).
+- Payment fee 5% + $0.50 per yearly payment; domain $1.25; labour $15.00/hour.
 
-## 1. Monthly picture at $1.00 per user (light use)
+## 0. Check: does the implemented Placement engine agree with Assignment 2?
 
-| Load | Users | Revenue (OmniStore) | Storage charges (providers) | Hosting charges | Total operating cost | Profit |
-|---|---|---|---|---|---|---|
-| Low | 10 | $10.00 | $0.07 | $45.00 | $45.07 | -$35.07 |
-| Normal | 100 | $100.00 | $0.69 | $45.00 | $45.70 | $54.31 |
-| Peak | 500 | $500.00 | $3.47 | $45.00 | $48.48 | $451.52 |
+Assignment 2 assumed 95% of data on B2 and 5% on R2. This is what the real engine chooses for each kind of 5 MB file kept 30 days:
 
-Placement sends light-use files to B2.
+| Kind of file | Share of data | Downloads per month | Engine chooses |
+|---|---|---|---|
+| archive | 70% | 0.1 | B2 |
+| occasional | 25% | 1 | B2 |
+| frequent | 5% | 8 | R2 |
 
-## 2. Does placement matter? Savings against total cost
+Result: 95% B2 and 5% R2, the same as Assignment 2.
 
-| Load | Saving vs all S3 | Saving vs best single provider | Operating cost with OmniStore | Operating cost if all in S3 | Placement saving as share of the S3 cost |
-|---|---|---|---|---|---|
-| Low | $1.06 | $0.00 | $45.07 | $46.13 | 2.3% |
-| Normal | $10.62 | $0.00 | $45.70 | $56.31 | 18.9% |
-| Peak | $53.08 | $0.00 | $48.48 | $101.55 | 52.3% |
+## 1. Monthly results (compare with Assignment 2, Table 6.1)
 
-Against S3 the saving grows with load: fixed hosting dominates total cost at small scale, so placement matters little at Low and a lot at Peak.
-In this table every user behaves the same, so one provider is cheapest for everyone and placement equals the best single provider (saving $0.00). Placement beats a single provider only when files differ in how often they are read: see evaluation/results.md (mixed synthetic workload).
+| Line | Low | Normal | Peak |
+|---|---|---|---|
+| Customers | 40 | 300 | 1500 |
+| Stored data (GB) | 1,440 | 10,800 | 54,000 |
+| Revenue | $43.20 | $324.00 | $1,620.00 |
+| Hosting (Vercel + Supabase) | $45.00 | $50.00 | $107.01 |
+| Storage (B2, R2, database disk) | $10.37 | $79.19 | $398.52 |
+| Download charges | $0.00 | $0.00 | $0.00 |
+| Payment fees | $3.83 | $28.70 | $143.50 |
+| Domain | $1.25 | $1.25 | $1.25 |
+| **Total operating cost (this model)** | **$60.44** | **$159.14** | **$650.28** |
+| Total operating cost (Assignment 2) | $60.45 | $159.14 | $650.28 |
+| Difference | -$0.01 | -$0.00 | -$0.00 |
+| **Cash operating profit (this model)** | **-$17.24** | **$164.86** | **$969.72** |
+| Cash operating profit (Assignment 2) | -$17.25 | $164.86 | $969.72 |
+| Labour | $195.00 | $390.00 | $780.00 |
+| Profit after labour | -$212.24 | -$225.14 | $189.72 |
 
-## 3. Light and heavy downloading (per user per month)
+Download charges are zero when reads stay inside B2's free allowance (3 times the data stored there) and R2's free operations. Differences from Assignment 2 of a few cents come from rounding.
 
-| Use | Provider chosen | OmniStore | Best single provider | All S3 |
+## 2. Does placement matter? (infrastructure cost, Normal customer base, compare Assignment 2 Table 6.3)
+
+| Approach | Read-light (Normal use) | Assignment 2 | Egress-heavy | Assignment 2 |
 |---|---|---|---|---|
-| Light (1 read per file) | B2 | $0.0069 | $0.0069 | $0.11 |
-| Heavy (10 reads per file) | R2 | $0.02 | $0.02 | $0.92 |
+| All on S3 | $940.94 | $940.94 | $5,406.08 | $5,406.08 |
+| All on B2 | $74.99 | $74.99 | $370.91 | $370.91 |
+| All on R2 | $161.85 | $161.85 | $162.71 | $162.71 |
+| OmniStore placement | $79.19 | $79.19 | $101.52 | $101.52 |
 
-## 4. Profit by customer charge
+Read-light: placement is 91.6% below all-S3 but $4.20 above all-B2, because the 5% of frequently read data sits on R2. Egress-heavy (30% hot -> R2, 30% warm -> B2, 40% cold -> B2): placement is cheapest, 38% below all-R2 and 98% below all-S3.
+A single provider wins when all data is read at a similar rate. Placement pays off for mixed data and limits the risk of heavy downloads.
 
-| Charge per user | Break-even users | Low (10) profit | Normal (100) profit | Peak (500) profit |
-|---|---|---|---|---|
-| $0.50 | 92 | -$40.07 | $4.30 | $201.53 |
-| $1.00 | 46 | -$35.07 | $54.30 | $451.52 |
-| $2.00 | 23 | -$25.07 | $154.31 | $951.52 |
+## 3. Break-even
 
-## 5. Who pays whom
+| Item | Value |
+|---|---|
+| Fixed monthly costs (Vercel Pro + Supabase Pro + domain) | $46.25 |
+| Contribution per average customer | $0.70 (64% of $1.08 revenue) |
+| Break-even customers, cash costs only | 67 |
+| Break-even customers, with 6 hours a week of labour | 628 |
+
+## 4. Who pays whom
 
 | Party | Money in or out | Notes |
 |---|---|---|
-| Customers | Pay OmniStore $1.00 per user per month | Assumption, not a market price |
-| OmniStore | Receives revenue; pays providers and hosting | Profit is revenue minus the two charges below |
-| Storage providers (B2, R2) | Charge OmniStore for storage, requests and downloads | $0.0069 per user per month at light use |
-| Hosting (Vercel, Supabase) | Charge OmniStore a fixed $45.00 per month | Usage above plan allowances not modelled |
-| End users | Use their own internet to move about 1 GB up and down per month | Priced by their own provider; not an OmniStore cost |
+| Customers | Pay OmniStore $0.03 per GB-month (about $1.08 a month for 36 GB) | Hypothesis, billed yearly |
+| OmniStore | Receives revenue; pays providers, hosting, payment fees and domain | Cash profit excludes labour |
+| Storage providers (B2, R2) | Charge OmniStore for stored GB, requests and downloads above free allowances | $79.19 at Normal |
+| Hosting (Vercel, Supabase) | Charge OmniStore a plan fee plus usage | $50.00 at Normal |
+| Payment processor | Takes 5% + $0.50 per yearly payment | Assumption from Assignment 2 |
+| End users | Pay their own internet provider | Not an OmniStore cost |
 
-## 6. Estimated operating cost for the workload table
+## 5. Estimated operating cost for the workload table
 
 | | Low | Normal | Peak |
 |---|---|---|---|
-| Estimated monthly operating cost | $45.07 | $45.70 | $48.48 |
+| Estimated monthly operating cost | $60.44 | $159.14 | $650.28 |
 
-## 7. Comparison with Assignment 2
-
-Not filled in yet. Create `evaluation/assignment2.json` with each load's `monthlyCostUsd` and `revenueUsd` from Assignment 2, then rerun this script.
-
-## Not included
-Payment fees, tax, support, labour, and usage above hosting plan allowances. Modelled costs are not actual bills.
+## Not included, and limits
+- Not measured: customers, stored data, reads and per-request CPU are Assignment 2 modelling choices. The workload experiments cover the Placement service only.
+- The 3 hour a week labour tier is not used, as Assignment 2 shows it cannot apply.
+- Provider free tiers are applied once per account, as in Assignment 2. Currency, tax and international fees are not modelled.
+- Assignment 2's S3 rates beyond the free tier came from a secondary source; verify them on AWS's page.
