@@ -50,7 +50,16 @@ export interface FileSummary {
   expiresAt: string;
   createdAt: string;
 }
-export interface ListFilesResponse { files: FileSummary[]; }
+// Modelled lifetime storage cost of the user's files at list prices, in USD.
+export interface CostSummary {
+  fileCount: number;
+  omnistoreUsd: number;    // each file at its cheapest eligible provider
+  allB2Usd: number;
+  allR2Usd: number;
+  allS3Usd: number;        // comparison baseline
+  pricesDated: string;
+}
+export interface ListFilesResponse { files: FileSummary[]; costSummary?: CostSummary; }
 
 // GET /api/vault/files/download?id=<fileId>
 export interface DownloadResponse {
