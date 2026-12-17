@@ -6,7 +6,7 @@
 - Task 3: `POST /api/lifecycle/run` — DONE (`api/lifecycle/run.ts`; `npm run typecheck` passed)
 - Task 4: Automated tests for lifecycle — DONE (`api/lifecycle/_tests/lifecycle.test.ts` + time budget in `run.ts`)
 - Task 5: Stored versions and cleanup edge cases — DONE (versioned delete for `b2`/`minio`, tests in `storage.test.ts`, edge cases reported)
-- Task 6: Monitoring — TODO
+- Task 6: Monitoring — DONE (`_lib/auth.ts`, `status.ts`, start/failure logging in `run.ts`, `status.test.ts`)
 - Task 7: Small provider-migration demo — TODO
 - Task 8: Operations runbook and evidence template — TODO
 - Task 9: Final check and handover — TODO

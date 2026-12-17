@@ -1,12 +1,15 @@
-import { timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type {
-  ApiError,
   FileStatus,
   LifecycleRunResponse,
   Provider,
 } from "../../shared/src/index";
+import {
+  requireServiceRequest,
+  safeErrorName,
+  sendError,
+} from "./_lib/auth";
 import { deleteObject } from "./_lib/storage";
 import { getSupabaseAdmin } from "./_lib/supabase";
 
@@ -36,38 +39,6 @@ export interface RunHandlerDeps {
   timeBudgetMs?: number;
   now?: () => Date;
   log?: (line: string) => void;
-}
-
-function sendError(
-  res: VercelResponse,
-  status: number,
-  error: string,
-  message: string
-): void {
-  const body: ApiError = { error, message };
-  res.status(status).json(body);
-}
-
-function safeErrorName(err: unknown): string {
-  if (err instanceof Error && err.name) {
-    return err.name;
-  }
-  if (err && typeof err === "object" && "name" in err) {
-    const name = (err as { name?: unknown }).name;
-    if (typeof name === "string" && name.length > 0) {
-      return name;
-    }
-  }
-  return "UnknownError";
-}
-
-function constantTimeMatch(provided: string, expected: string): boolean {
-  const providedBuf = Buffer.from(provided, "utf8");
-  const expectedBuf = Buffer.from(expected, "utf8");
-  if (providedBuf.length !== expectedBuf.length) {
-    return false;
-  }
-  return timingSafeEqual(providedBuf, expectedBuf);
 }
 
 function toSupabaseError(code?: string | null): Error {
@@ -195,6 +166,7 @@ async function safelyMarkDeleteFailed(
       JSON.stringify({
         event: "lifecycle_mark_failed_error",
         fileId,
+        step: "mark_delete_failed",
         error: safeErrorName(err),
       })
     );
@@ -226,6 +198,14 @@ export async function executeLifecycleRun(
   const batchLimit = deps.batchLimit ?? DEFAULT_BATCH_LIMIT;
   const timeBudgetMs = resolveTimeBudgetMs(deps.timeBudgetMs);
   const log = deps.log ?? ((line: string) => console.log(line));
+
+  log(
+    JSON.stringify({
+      event: "lifecycle_run_start",
+      batchLimit,
+      timeBudgetMs,
+    })
+  );
 
   await store.markExpired(nowFn().toISOString());
   const candidates = await store.fetchBatch(batchLimit);
@@ -318,26 +298,7 @@ export function createRunHandler(deps: RunHandlerDeps = {}) {
     req: VercelRequest,
     res: VercelResponse
   ): Promise<void> {
-    if (req.method !== "POST") {
-      sendError(res, 405, "method_not_allowed", "Only POST is supported");
-      return;
-    }
-
-    const expectedKey = process.env.LIFECYCLE_SERVICE_KEY;
-    if (!expectedKey) {
-      sendError(
-        res,
-        500,
-        "server_error",
-        "LIFECYCLE_SERVICE_KEY is not configured"
-      );
-      return;
-    }
-
-    const rawHeader = req.headers["x-service-key"];
-    const providedKey = typeof rawHeader === "string" ? rawHeader : "";
-    if (!providedKey || !constantTimeMatch(providedKey, expectedKey)) {
-      sendError(res, 401, "unauthorized", "Invalid or missing service key");
+    if (!requireServiceRequest(req, res, "POST")) {
       return;
     }
 

@@ -271,8 +271,13 @@ test("2. expired file deletes object before DB row and reports accurate counts",
     "storage:delete:r2:user-1/secret-object-key-1",
     "db:delete:file-expired-1",
   ]);
-  assert.equal(logs.length, 1);
-  assert.equal(JSON.parse(logs[0]).budgetStopped, false);
+  assert.equal(logs.length, 2);
+  const parsedLogs = logs.map((line) => JSON.parse(line));
+  assert.equal(parsedLogs[0].event, "lifecycle_run_start");
+  assert.equal(parsedLogs[0].batchLimit, 50);
+  assert.equal(parsedLogs[0].timeBudgetMs, 8000);
+  assert.equal(parsedLogs[1].event, "lifecycle_run_complete");
+  assert.equal(parsedLogs[1].budgetStopped, false);
 });
 
 test("3. storage delete failure marks delete_failed, preserves DB row, and continues batch", async () => {
@@ -595,7 +600,8 @@ test("9. time budget stops claiming new files early and finishes normally", asyn
   assert.equal(rows[0].id, "file-2");
   assert.equal(rows[0].status, "expired");
 
-  const summary = JSON.parse(logs[0]);
+  const summary = logs.map((line) => JSON.parse(line)).find((e) => e.event === "lifecycle_run_complete");
+  assert.ok(summary);
   assert.equal(summary.budgetStopped, true);
   assert.equal(summary.scanned, 1);
   assert.equal(summary.deleted, 1);
