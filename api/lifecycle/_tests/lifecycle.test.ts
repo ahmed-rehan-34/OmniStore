@@ -11,7 +11,16 @@ import {
   type RunHandlerDeps,
 } from "../run";
 
-const envNames = ["LIFECYCLE_SERVICE_KEY", "LIFECYCLE_TIME_BUDGET_MS"] as const;
+const envNames = [
+  "LIFECYCLE_SERVICE_KEY",
+  "LIFECYCLE_TIME_BUDGET_MS",
+  "LIFECYCLE_PROVIDERS",
+  "CRON_SECRET",
+  "MINIO_ENDPOINT",
+  "MINIO_BUCKET",
+  "MINIO_ACCESS_KEY",
+  "MINIO_SECRET_KEY",
+] as const;
 const originalEnv = Object.fromEntries(
   envNames.map((name) => [name, process.env[name]])
 );
@@ -180,7 +189,11 @@ function createFakeSupabase(
 
 async function callHandler(
   deps: RunHandlerDeps,
-  options: { method?: string; serviceKey?: string | null } = {}
+  options: {
+    method?: string;
+    serviceKey?: string | null;
+    authorization?: string | null;
+  } = {}
 ) {
   let statusCode = 0;
   let body: unknown;
@@ -199,6 +212,9 @@ async function callHandler(
   if (options.serviceKey !== null) {
     headers["x-service-key"] = options.serviceKey ?? "test-lifecycle-key";
   }
+  if (options.authorization !== null && options.authorization !== undefined) {
+    headers.authorization = options.authorization;
+  }
 
   const handler = createRunHandler(deps);
   await handler(
@@ -209,8 +225,9 @@ async function callHandler(
   return { status: statusCode, body };
 }
 
-test("1. auth and method guards return 405, 401, and 500 appropriately", async () => {
+test("1. POST service auth and method guards remain unchanged", async () => {
   process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  delete process.env.CRON_SECRET;
   const { client } = createFakeSupabase([]);
   const deps: RunHandlerDeps = {
     store: createSupabaseStore(client),
@@ -218,10 +235,6 @@ test("1. auth and method guards return 405, 401, and 500 appropriately", async (
     log: () => {},
   };
 
-  assert.equal(
-    (await callHandler(deps, { method: "GET" })).status,
-    405
-  );
   assert.equal(
     (await callHandler(deps, { serviceKey: null })).status,
     401
@@ -233,6 +246,54 @@ test("1. auth and method guards return 405, 401, and 500 appropriately", async (
 
   delete process.env.LIFECYCLE_SERVICE_KEY;
   assert.equal((await callHandler(deps)).status, 500);
+});
+
+test("1b. GET Cron auth requires the configured bearer secret", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  process.env.CRON_SECRET = "test-cron-secret";
+  const { client } = createFakeSupabase([]);
+  const deps: RunHandlerDeps = {
+    store: createSupabaseStore(client),
+    deleteObject: async () => {},
+    log: () => {},
+  };
+
+  assert.equal(
+    (
+      await callHandler(deps, {
+        method: "GET",
+        serviceKey: null,
+        authorization: "Bearer test-cron-secret",
+      })
+    ).status,
+    200
+  );
+  assert.equal(
+    (
+      await callHandler(deps, {
+        method: "GET",
+        serviceKey: null,
+        authorization: "Bearer wrong-secret",
+      })
+    ).status,
+    401
+  );
+  assert.equal(
+    (await callHandler(deps, { method: "GET", serviceKey: null })).status,
+    401
+  );
+
+  delete process.env.CRON_SECRET;
+  assert.equal(
+    (
+      await callHandler(deps, {
+        method: "GET",
+        serviceKey: null,
+        authorization: "Bearer test-cron-secret",
+      })
+    ).status,
+    401
+  );
 });
 
 test("2. expired file deletes object before DB row and reports accurate counts", async () => {
@@ -701,4 +762,127 @@ test("11. 60 failing delete_failed files do not starve 5 newly expired files", a
     rows.some((r) => r.id.startsWith("new-expired-")),
     false
   );
+});
+
+test("12. provider allowlist filters expiry marking and deletion candidates", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  process.env.LIFECYCLE_PROVIDERS = "minio";
+  const { client, rows } = createFakeSupabase([
+    {
+      id: "expired-minio",
+      provider: "minio",
+      object_key: "test/minio",
+      wrapped_key: "wrapped-minio",
+      status: "available",
+      expires_at: "2026-12-15T00:00:00.000Z",
+    },
+    {
+      id: "expired-r2-available",
+      provider: "r2",
+      object_key: "test/r2-available",
+      wrapped_key: "wrapped-r2-available",
+      status: "available",
+      expires_at: "2026-12-15T00:00:00.000Z",
+    },
+    {
+      id: "expired-b2",
+      provider: "b2",
+      object_key: "test/b2",
+      wrapped_key: "wrapped-b2",
+      status: "expired",
+      expires_at: "2026-12-14T00:00:00.000Z",
+    },
+  ]);
+  const logs: string[] = [];
+
+  const res = await callHandler({
+    store: createSupabaseStore(client),
+    deleteObject: async () => {},
+    now: () => new Date("2026-12-16T00:00:00.000Z"),
+    log: (line) => logs.push(line),
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { scanned: 1, deleted: 1, failed: 0 });
+  assert.deepEqual(
+    rows.map(({ id, status }) => ({ id, status })),
+    [
+      { id: "expired-r2-available", status: "available" },
+      { id: "expired-b2", status: "expired" },
+    ]
+  );
+  assert.deepEqual(JSON.parse(logs[0]).activeProviders, ["minio"]);
+});
+
+test("13. unset provider allowlist processes all providers", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  delete process.env.LIFECYCLE_PROVIDERS;
+  const { client, rows } = createFakeSupabase([
+    {
+      id: "expired-minio-unfiltered",
+      provider: "minio",
+      object_key: "test/minio",
+      wrapped_key: "wrapped-minio",
+      status: "expired",
+      expires_at: "2026-12-14T00:00:00.000Z",
+    },
+    {
+      id: "expired-r2-unfiltered",
+      provider: "r2",
+      object_key: "test/r2",
+      wrapped_key: "wrapped-r2",
+      status: "expired",
+      expires_at: "2026-12-15T00:00:00.000Z",
+    },
+  ]);
+  const logs: string[] = [];
+
+  const res = await callHandler({
+    store: createSupabaseStore(client),
+    deleteObject: async () => {},
+    now: () => new Date("2026-12-16T00:00:00.000Z"),
+    log: (line) => logs.push(line),
+  });
+
+  assert.equal(res.status, 200);
+  assert.deepEqual(res.body, { scanned: 2, deleted: 2, failed: 0 });
+  assert.equal(rows.length, 0);
+  assert.deepEqual(
+    JSON.parse(logs[0]).activeProviders,
+    ["minio", "b2", "r2"]
+  );
+});
+
+test("14. missing storage config is logged without exposing secret values", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  delete process.env.LIFECYCLE_PROVIDERS;
+  process.env.MINIO_ENDPOINT = "";
+  process.env.MINIO_BUCKET = "test-bucket";
+  process.env.MINIO_ACCESS_KEY = "synthetic-access-secret";
+  process.env.MINIO_SECRET_KEY = "synthetic-secret-value";
+  const { client } = createFakeSupabase([
+    {
+      id: "missing-minio-config",
+      provider: "minio",
+      object_key: "test/object",
+      wrapped_key: "synthetic-wrapped-key",
+      status: "expired",
+      expires_at: "2026-12-15T00:00:00.000Z",
+    },
+  ]);
+  const logs: string[] = [];
+
+  const res = await callHandler({
+    store: createSupabaseStore(client),
+    now: () => new Date("2026-12-16T00:00:00.000Z"),
+    log: (line) => logs.push(line),
+  });
+
+  assert.deepEqual(res.body, { scanned: 1, deleted: 0, failed: 1 });
+  const joined = logs.join("\n");
+  assert.match(joined, /Missing required environment variable: MINIO_ENDPOINT/);
+  assert.match(joined, /"error":"Error"/);
+  assert.equal(joined.includes("synthetic-access-secret"), false);
+  assert.equal(joined.includes("synthetic-secret-value"), false);
+  assert.equal(joined.includes("synthetic-wrapped-key"), false);
 });

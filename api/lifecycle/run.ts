@@ -6,7 +6,7 @@ import type {
   Provider,
 } from "../../shared/src/index";
 import {
-  requireServiceRequest,
+  requireLifecycleRunRequest,
   safeErrorName,
   sendError,
 } from "./_lib/auth";
@@ -16,6 +16,7 @@ import { getSupabaseAdmin } from "./_lib/supabase";
 const DEFAULT_BATCH_LIMIT = 50;
 const RETRY_RESERVED_SLOTS = 10;
 const DEFAULT_TIME_BUDGET_MS = 8000;
+const PROVIDER_NAMES: readonly Provider[] = ["minio", "b2", "r2"];
 
 export interface LifecycleFileRecord {
   id: string;
@@ -25,8 +26,11 @@ export interface LifecycleFileRecord {
 }
 
 export interface LifecycleStore {
-  markExpired(nowIso: string): Promise<void>;
-  fetchBatch(limit: number): Promise<LifecycleFileRecord[]>;
+  markExpired(nowIso: string, providers?: Provider[]): Promise<void>;
+  fetchBatch(
+    limit: number,
+    providers?: Provider[]
+  ): Promise<LifecycleFileRecord[]>;
   claimForDeletion(id: string): Promise<boolean>;
   deleteFileRow(id: string): Promise<void>;
   markDeleteFailed(id: string): Promise<void>;
@@ -50,17 +54,21 @@ function toSupabaseError(code?: string | null): Error {
 async function fetchByStatus(
   client: SupabaseClient,
   status: Extract<FileStatus, "expired" | "delete_failed">,
-  limit: number
+  limit: number,
+  providers?: Provider[]
 ): Promise<LifecycleFileRecord[]> {
   if (limit <= 0) {
     return [];
   }
-  const { data, error } = await client
+  let query = client
     .from("files")
     .select("id, provider, object_key, status")
     .eq("status", status)
-    .order("expires_at", { ascending: true })
-    .limit(limit);
+    .order("expires_at", { ascending: true });
+  if (providers) {
+    query = query.in("provider", providers);
+  }
+  const { data, error } = await query.limit(limit);
   if (error) {
     throw toSupabaseError(error.code);
   }
@@ -70,26 +78,33 @@ async function fetchByStatus(
 /** Creates a LifecycleStore backed by a Supabase service-role client. */
 export function createSupabaseStore(client: SupabaseClient): LifecycleStore {
   return {
-    async markExpired(nowIso: string): Promise<void> {
-      const { error } = await client
+    async markExpired(nowIso: string, providers?: Provider[]): Promise<void> {
+      let query = client
         .from("files")
         .update({ status: "expired" })
         .eq("status", "available")
         .lte("expires_at", nowIso);
+      if (providers) {
+        query = query.in("provider", providers);
+      }
+      const { error } = await query;
       if (error) {
         throw toSupabaseError(error.code);
       }
     },
 
-    async fetchBatch(limit: number): Promise<LifecycleFileRecord[]> {
+    async fetchBatch(
+      limit: number,
+      providers?: Provider[]
+    ): Promise<LifecycleFileRecord[]> {
       if (limit <= 0) {
         return [];
       }
       // Fetch expired first (oldest first), reserve up to 10 slots for retries,
       // and allow either group to use any remaining unused capacity.
       const [expiredRows, failedRows] = await Promise.all([
-        fetchByStatus(client, "expired", limit),
-        fetchByStatus(client, "delete_failed", limit),
+        fetchByStatus(client, "expired", limit, providers),
+        fetchByStatus(client, "delete_failed", limit, providers),
       ]);
 
       const retryReserve =
@@ -185,6 +200,36 @@ function resolveTimeBudgetMs(override?: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : DEFAULT_TIME_BUDGET_MS;
 }
 
+function resolveProviderAllowlist(): Provider[] | undefined {
+  const configured = process.env.LIFECYCLE_PROVIDERS;
+  if (configured === undefined) {
+    return undefined;
+  }
+
+  const providers: Provider[] = [];
+  const configuredProviders = configured
+    .split(",")
+    .map((provider) => provider.trim());
+  for (const value of configuredProviders) {
+    if (!value) {
+      continue;
+    }
+    const provider = PROVIDER_NAMES.find((name) => name === value);
+    if (!provider) {
+      throw new Error(
+        "LIFECYCLE_PROVIDERS must contain only minio, b2, or r2"
+      );
+    }
+    if (!providers.includes(provider)) {
+      providers.push(provider);
+    }
+  }
+  if (providers.length === 0) {
+    throw new Error("LIFECYCLE_PROVIDERS must not be empty");
+  }
+  return providers;
+}
+
 /**
  * Runs one bounded expiry and deletion pass across expired and delete_failed files.
  */
@@ -197,6 +242,7 @@ export async function executeLifecycleRun(
   const removeObject = deps.deleteObject ?? deleteObject;
   const batchLimit = deps.batchLimit ?? DEFAULT_BATCH_LIMIT;
   const timeBudgetMs = resolveTimeBudgetMs(deps.timeBudgetMs);
+  const providers = resolveProviderAllowlist();
   const log = deps.log ?? ((line: string) => console.log(line));
 
   log(
@@ -204,11 +250,12 @@ export async function executeLifecycleRun(
       event: "lifecycle_run_start",
       batchLimit,
       timeBudgetMs,
+      activeProviders: providers ?? PROVIDER_NAMES,
     })
   );
 
-  await store.markExpired(nowFn().toISOString());
-  const candidates = await store.fetchBatch(batchLimit);
+  await store.markExpired(nowFn().toISOString(), providers);
+  const candidates = await store.fetchBatch(batchLimit, providers);
 
   let scanned = 0;
   let deleted = 0;
@@ -246,12 +293,14 @@ export async function executeLifecycleRun(
       await removeObject(file.provider, file.object_key);
     } catch (err) {
       failed += 1;
+      const safeMessage = safeStorageConfigErrorMessage(err);
       log(
         JSON.stringify({
           event: "lifecycle_delete_failed",
           fileId: file.id,
           step: "storage_delete",
           error: safeErrorName(err),
+          ...(safeMessage ? { message: safeMessage } : {}),
         })
       );
       await safelyMarkDeleteFailed(store, file.id, log);
@@ -290,7 +339,18 @@ export async function executeLifecycleRun(
   return { scanned, deleted, failed };
 }
 
-/** Builds a Vercel HTTP handler for POST /api/lifecycle/run with optional dependency overrides. */
+function safeStorageConfigErrorMessage(err: unknown): string | undefined {
+  if (!(err instanceof Error)) {
+    return undefined;
+  }
+  return /^Missing required environment variable: [A-Z][A-Z0-9_]*$/.test(
+    err.message
+  )
+    ? err.message
+    : undefined;
+}
+
+/** Builds the cron-triggered lifecycle run handler with optional dependency overrides. */
 export function createRunHandler(deps: RunHandlerDeps = {}) {
   const log = deps.log ?? ((line: string) => console.log(line));
 
@@ -298,7 +358,7 @@ export function createRunHandler(deps: RunHandlerDeps = {}) {
     req: VercelRequest,
     res: VercelResponse
   ): Promise<void> {
-    if (!requireServiceRequest(req, res, "POST")) {
+    if (!requireLifecycleRunRequest(req, res)) {
       return;
     }
 

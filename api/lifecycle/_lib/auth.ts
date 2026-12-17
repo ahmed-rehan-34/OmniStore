@@ -75,3 +75,31 @@ export function requireServiceRequest(
 
   return true;
 }
+
+/** Validates the lifecycle run endpoint's service-key POST or Vercel Cron GET. */
+export function requireLifecycleRunRequest(
+  req: VercelRequest,
+  res: VercelResponse
+): boolean {
+  if (req.method !== "GET") {
+    return requireServiceRequest(req, res, "POST");
+  }
+
+  const expectedSecret = process.env.CRON_SECRET;
+  const authorization = req.headers.authorization;
+  const match =
+    typeof authorization === "string"
+      ? /^Bearer\s+(\S+)$/i.exec(authorization)
+      : null;
+
+  if (
+    !expectedSecret ||
+    !match ||
+    !constantTimeMatch(match[1], expectedSecret)
+  ) {
+    sendError(res, 401, "unauthorized", "Invalid or missing cron bearer token");
+    return false;
+  }
+
+  return true;
+}

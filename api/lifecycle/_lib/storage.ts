@@ -4,7 +4,10 @@ import {
   type ListObjectVersionsCommandOutput,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { NodeHttpHandler } from "@smithy/node-http-handler";
 import type { Provider } from "../../../shared/src/index";
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 
 export type StorageS3Command = DeleteObjectCommand | ListObjectVersionsCommand;
 
@@ -25,6 +28,7 @@ export interface ProviderStorageConfig {
 export interface DeleteObjectOptions {
   client?: S3SendClient;
   bucket?: string;
+  timeoutMs?: number;
 }
 
 interface ProviderEnvSpec {
@@ -110,16 +114,61 @@ export function getProviderConfig(provider: Provider): ProviderStorageConfig {
 }
 
 /** Creates an S3Client configured for the given provider settings. */
-export function createS3Client(config: ProviderStorageConfig): S3Client {
+export function createS3Client(
+  config: ProviderStorageConfig,
+  timeoutMs = DEFAULT_REQUEST_TIMEOUT_MS
+): S3Client {
   return new S3Client({
     endpoint: config.endpoint,
     region: config.region,
     forcePathStyle: config.forcePathStyle,
+    requestHandler: new NodeHttpHandler({
+      connectionTimeout: timeoutMs,
+      requestTimeout: timeoutMs,
+    }),
     credentials: {
       accessKeyId: config.accessKeyId,
       secretAccessKey: config.secretAccessKey,
     },
   });
+}
+
+function withRequestTimeout(
+  client: S3SendClient,
+  timeoutMs: number
+): S3SendClient {
+  return {
+    send(command: StorageS3Command): Promise<unknown> {
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(
+          () => {
+            const error = new Error(
+              `S3 request timed out after ${timeoutMs}ms`
+            );
+            error.name = "S3RequestTimeoutError";
+            reject(error);
+          },
+          timeoutMs
+        );
+
+        try {
+          client.send(command).then(
+            (value) => {
+              clearTimeout(timer);
+              resolve(value);
+            },
+            (error: unknown) => {
+              clearTimeout(timer);
+              reject(error);
+            }
+          );
+        } catch (error) {
+          clearTimeout(timer);
+          reject(error);
+        }
+      });
+    },
+  };
 }
 
 function getErrorCodeOrName(err: unknown): {
@@ -308,12 +357,17 @@ export async function deleteObject(
 
   let client = options.client;
   let bucket = options.bucket;
+  const timeoutMs = options.timeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) {
+    throw new Error("timeoutMs must be a positive finite number");
+  }
 
   if (!client || !bucket) {
     const config = getProviderConfig(provider);
     bucket ??= config.bucket;
     client ??= createS3Client(config);
   }
+  client = withRequestTimeout(client, timeoutMs);
 
   if (provider === "r2") {
     // R2 versioning behaviour unverified

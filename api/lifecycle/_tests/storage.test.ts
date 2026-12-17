@@ -312,3 +312,22 @@ test("8. midway delete failure throws so lifecycle run marks delete_failed and k
   assert.equal(joinedLogs.includes("v-secret-1"), false);
   assert.equal(joinedLogs.includes("v-secret-2"), false);
 });
+
+test("9. unresolved storage request times out and rejects", async () => {
+  const client: S3SendClient = {
+    send: () => new Promise(() => {}),
+  };
+
+  await assert.rejects(
+    () =>
+      deleteObject("r2", "user-1/never-finishes", {
+        client,
+        bucket: "r2-bucket",
+        timeoutMs: 5,
+      }),
+    (err: unknown) =>
+      err instanceof Error &&
+      err.name === "S3RequestTimeoutError" &&
+      /timed out after 5ms/.test(err.message)
+  );
+});
