@@ -36,9 +36,9 @@ storage but nothing for downloads, so rarely read files go to B2 and heavily rea
 | Instances | 1 process | 1 process | 1 process | local |
 | Concurrent executions (deployed) | TODO | TODO | TODO | Vercel dashboard |
 | Deployed response time | TODO | TODO | TODO | `load.ts --remote` |
-| Estimated operating cost per month | $45.07 | $45.70 | $48.48 | `economics.ts`, section 1 (modelled) |
+| Estimated operating cost per month | $60.44 | $159.14 | $650.28 | `economics.ts`, section 5 (modelled, Assignment 2 customer model) |
 
-Operating cost uses the draft assumptions (20 files of 50 MB per user, light downloading, $45 fixed hosting). It will change when the team confirms its figures.
+Operating cost uses the Assignment 2 customer model: 40, 300 and 1,500 customers storing 36 GB each. Those customer counts are different from the 10, 100 and 500 virtual users in the load test, because Assignment 2 treats the virtual users as a stress envelope, not as customers.
 
 ### 2.3 Explanation (scaling, bottlenecks, idle resources)
 
@@ -62,16 +62,17 @@ cost table. **TODO:** replace this paragraph with what the Vercel dashboard actu
 
 ## 3. Economic analysis (modelled)
 
-Source: `evaluation/economics.md`. List prices dated 2026-12-13; free tiers ignored.
+Source: `evaluation/economics.md`, built on the Assignment 2 model (Tables 5.1, 6.1, 6.3, Appendix B). Storage prices dated 2026-12-13.
 
-- **Hosting dominates at small scale.** Fixed hosting is $45 a month against $0.07 to $3.47 of storage charges. Better provider choice cannot fix a fixed-cost problem.
-- **At $1 per user per month**, profit is -$35.07 (Low), $54.31 (Normal) and $451.52 (Peak). Break-even is 46 paying users.
-- **Placement vs S3 (storage only, mixed synthetic files, `evaluation/results.md`)**: 96.6% to 96.8% saved. **Against the best single provider**: 37.8% to 40.3% saved. These depend on the mix of files and on the 20-files-per-user assumption.
-- **Placement vs S3 (total operating cost, uniform users)**: 2.3% (Low), 18.9% (Normal), 52.3% (Peak).
-- **When placement equals the best single provider.** If every file is read at the same rate, one provider is cheapest for all of them, so saving is $0. Placement helps when read rates differ.
-- **Who pays whom.** Customers pay OmniStore; OmniStore pays storage providers and hosting; end users pay only their own internet and devices.
+- **The implemented engine agrees with Assignment 2.** For 5 MB files kept 30 days, the real Placement engine sends archive (0.1 downloads a month) and occasional (1) files to B2, and frequent (8) files to R2. That is 95% B2 and 5% R2, exactly what Assignment 2 assumed.
+- **Totals match Assignment 2.** Monthly operating cost is $60.44 (Low), $159.14 (Normal) and $650.28 (Peak), within one cent of Assignment 2's $60.45, $159.14 and $650.28.
+- **Revenue and profit at $0.03 per GB-month.** Revenue is $43.20, $324.00 and $1,620.00. Cash operating profit is -$17.24, $164.86 and $969.72. After labour at $15 an hour, profit is -$212.24, -$225.14 and $189.72, so only Peak pays for the team's time.
+- **Break-even.** 67 customers on cash costs, 628 with 6 hours a week of labour. Fixed costs are $46.25 a month.
+- **Placement against single providers (Normal customer base).** Read-light data: $79.19 for OmniStore against $940.94 all-S3 (91.6% less), $74.99 all-B2 and $161.85 all-R2. Placement is $4.20 above all-B2 because 5% of data sits on R2. Egress-heavy data: $101.52 for OmniStore, against $162.71 all-R2 (38% less) and $5,406.08 all-S3 (98% less).
+- **When placement helps.** A single provider wins when all data is read at a similar rate. Placement pays off for mixed data and limits the risk of heavy downloads.
+- **Who pays whom.** Customers pay OmniStore; OmniStore pays storage providers, hosting, the payment processor and the domain; end users pay only their own internet.
 
-**TODO before quoting:** confirm the customer charge, files per user, file size and downloads per file with the team, and compare with Assignment 2 (`evaluation/assignment2.json`).
+Limits: customers, data per customer, reads and per-request CPU are Assignment 2 modelling choices, not measurements. The free tiers are applied once per account, as in Assignment 2.
 
 ## 4. Demo section script (about 3 minutes, adjust to the confirmed length)
 
@@ -93,6 +94,6 @@ Likely questions and short answers:
 |---|---|---|
 | Dashboard shows real data | Armaghan: `GET /api/vault/files` returning `costSummary`. Ahmed: render `<CostComparison />` | Take a screenshot |
 | Deployed experiments | Armaghan's deployed address | `load.ts --remote`; copy CPU, memory and executions from Vercel |
-| Final economics | Assignment 2 or the team's assumptions | Edit the ASSUMPTIONS block, rerun, update section 3 |
+| Paced load test | Nothing (my own work) | Assignment 2 defines each virtual user as 1 request every 10 s (1, 10 and 50 req/s); `load.ts` sends back-to-back. Add a paced mode and compare p95 with Assignment 2's targets |
 | Real-provider savings check | Real B2 and R2 uploads | Compare modelled and billed cost |
 | Evidence pack | Final deployment | Save screenshots and logs with the tested commit; redact secrets |
