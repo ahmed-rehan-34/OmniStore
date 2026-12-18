@@ -19,6 +19,7 @@
     "typescript": "^5.6.0"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "3.1190.0",
     "@supabase/supabase-js": "^2.120.0"
   }
 }
