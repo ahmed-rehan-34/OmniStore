@@ -22,7 +22,8 @@ create table if not exists public.files (
   estimated_cost numeric,
   expires_at timestamptz not null,
   created_at timestamptz not null default now(),
-  confirmed_at timestamptz
+  confirmed_at timestamptz,
+  updated_at timestamptz not null default now()
 );
 
 create table if not exists public.file_keys (
@@ -36,6 +37,30 @@ create index if not exists files_owner_idx on public.files(owner_id);
 create index if not exists files_status_idx on public.files(status);
 create index if not exists files_expiry_idx
   on public.files(expires_at) where status = 'available';
+
+-- updated_at: set on every status change so stuck 'deleting' rows can be detected.
+alter table public.files
+  add column if not exists updated_at timestamptz not null default now();
+
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+drop trigger if exists files_set_updated_at on public.files;
+create trigger files_set_updated_at
+  before update on public.files
+  for each row execute function public.set_updated_at();
+
+-- Lets lifecycle find stale 'deleting' rows cheaply.
+create index if not exists files_deleting_updated_idx
+  on public.files(updated_at) where status = 'deleting';
 
 -- Row-level security
 alter table public.vaults enable row level security;
