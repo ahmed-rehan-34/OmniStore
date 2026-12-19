@@ -47,13 +47,18 @@ function setup(t: TestContext, rows: unknown[], fail = false) {
 async function call(method = "GET", token = "test-access-token") {
   let status = 0;
   let result: unknown;
+  const headers: Record<string, string> = {};
   const response = {
+    setHeader(name: string, value: string) {
+      headers[name.toLowerCase()] = value;
+      return this;
+    },
     status(code: number) { status = code; return this; },
     json(value: unknown) { result = value; return this; },
   };
   await handler({ method, headers: token ? { authorization: `Bearer ${token}` } : {} } as VercelRequest,
     response as unknown as VercelResponse);
-  return { status, body: result };
+  return { status, headers, body: result };
 }
 
 test("list returns only the signed-in user's files, newest first, without database fields", async (t) => {
@@ -86,7 +91,9 @@ test("a user with no files gets an empty list and an empty summary", async (t) =
 
 test("wrong method, missing token and database errors are handled without leaking details", async (t) => {
   setup(t, [], true);
-  assert.equal((await call("POST")).status, 405);
+  const wrongMethod = await call("POST");
+  assert.equal(wrongMethod.status, 405);
+  assert.equal(wrongMethod.headers.allow, "GET, DELETE");
   assert.equal((await call("GET", "")).status, 401);
   const failed = await call();
   assert.equal(failed.status, 500);

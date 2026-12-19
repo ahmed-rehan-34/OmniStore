@@ -53,14 +53,18 @@ async function listFiles(userId: string, res: VercelResponse) {
     createdAt: row.created_at,
   }));
 
+  const COSTED_STATUSES: FileStatus[] = ["pending", "available"];
+
   const body: ListFilesResponse = {
     files,
     costSummary: summarizeCosts(
-      rows.map((row) => ({
-        sizeBytes: Number(row.size_bytes),
-        retentionDays: row.retention_days,
-        expectedReads: row.expected_reads,
-      }))
+      rows
+        .filter((row) => COSTED_STATUSES.includes(row.status))
+        .map((row) => ({
+          sizeBytes: Number(row.size_bytes),
+          retentionDays: row.retention_days,
+          expectedReads: row.expected_reads,
+        }))
     ),
   };
   return res.status(200).json(body);
