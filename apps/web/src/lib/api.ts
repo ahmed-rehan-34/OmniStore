@@ -5,6 +5,7 @@ import type {
   FileSummary,
   InitUploadRequest,
   InitUploadResponse,
+  ListFilesResponse,
   VaultRecord,
 } from "shared";
 import { MAX_FILE_SIZE_BYTES } from "shared";
@@ -25,6 +26,13 @@ const text = (value: unknown): value is string =>
   typeof value === "string" && value.length > 0;
 const date = (value: unknown): value is string =>
   text(value) && Number.isFinite(Date.parse(value));
+// Optional cost comparison from Placement: every figure must be a finite number.
+const costSummary = (value: unknown) =>
+  object(value) &&
+  text(value.pricesDated) &&
+  ["fileCount", "omnistoreUsd", "allB2Usd", "allR2Usd", "allS3Usd"].every(
+    (key) => typeof value[key] === "number" && Number.isFinite(value[key]),
+  );
 const provider = (value: unknown) =>
   value === "b2" || value === "r2" || value === "minio";
 const statuses = new Set([
@@ -159,12 +167,13 @@ export function createVaultApi(
         "files",
         "GET",
         undefined,
-        (value): value is { files: FileSummary[] } =>
+        (value): value is ListFilesResponse =>
           object(value) &&
           Array.isArray(value.files) &&
           value.files.every(fileSummary) &&
           new Set(value.files.map((file) => file.id)).size ===
-            value.files.length,
+            value.files.length &&
+          (value.costSummary === undefined || costSummary(value.costSummary)),
         signal,
       ),
     initUpload: (body: InitUploadRequest, signal?: AbortSignal) =>
