@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, errorMessage, type VaultApi } from "../lib/api";
 import { decryptName } from "../lib/crypto";
 import { getFileKind, type VaultFile } from "../lib/files";
+import type { CostSummary } from "shared";
 
 export function useVaultFiles(api: VaultApi, key: CryptoKey) {
   const [files, setFiles] = useState<VaultFile[]>([]);
+  const [costSummary, setCostSummary] = useState<CostSummary | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const request = useRef<AbortController | null>(null);
@@ -34,7 +36,10 @@ export function useVaultFiles(api: VaultApi, key: CryptoKey) {
           };
         }),
       );
-      if (!controller.signal.aborted) setFiles(decoded);
+      if (!controller.signal.aborted) {
+        setFiles(decoded);
+        setCostSummary(result.costSummary);
+      }
     } catch (failure) {
       if (!controller.signal.aborted)
         setError(
@@ -60,5 +65,5 @@ export function useVaultFiles(api: VaultApi, key: CryptoKey) {
       ),
     );
   }
-  return { files, markDeleting, loading, error, reload };
+  return { files, costSummary, markDeleting, loading, error, reload };
 }

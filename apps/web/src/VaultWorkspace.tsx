@@ -19,6 +19,7 @@ import {
 import { FileTable, FileTypeIcon } from "./components/FileTable";
 import { FileGrid } from "./components/FileGrid";
 import { FileInspector } from "./components/FileInspector";
+import { CostComparison } from "./components/CostComparison";
 import { Modal } from "./components/Modal";
 import { StorageMap } from "./components/StorageMap";
 import { VaultHeader } from "./components/VaultHeader";
@@ -64,7 +65,7 @@ export function VaultWorkspace({
   onSignOut: () => void;
 }) {
   const { contentRef, transitionTo, cancelTransition } = useViewNavigation();
-  const { files, markDeleting, loading, error, reload } = useVaultFiles(
+  const { files, costSummary, markDeleting, loading, error, reload } = useVaultFiles(
     api,
     vaultKey,
   );
@@ -672,6 +673,7 @@ export function VaultWorkspace({
               </div>
             ))}
           </div>
+          {costSummary && <CostComparison summary={costSummary} />}
           <p className="preview-note">
             <Info size={16} />
             <span>
