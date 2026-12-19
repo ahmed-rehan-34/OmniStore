@@ -4,7 +4,9 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import type { InitUploadResponse } from "../../../shared/src";
 
 const envNames = ["SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY", "PLACEMENT_SERVICE_URL",
-  "PLACEMENT_SERVICE_KEY", "STORAGE_MODE"] as const;
+  "PLACEMENT_SERVICE_KEY", "STORAGE_MODE",
+  "R2_ENDPOINT", "R2_BUCKET", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY",
+  "MINIO_ENDPOINT", "MINIO_BUCKET", "MINIO_ACCESS_KEY", "MINIO_SECRET_KEY"] as const;
 const originalEnv = Object.fromEntries(envNames.map(name => [name, process.env[name]]));
 const userId = "00000000-0000-4000-8000-000000000001";
 const file = { encryptedName: "encrypted-name", sizeBytes: 1024, retentionDays: 7,
@@ -15,6 +17,14 @@ before(async () => {
   // Only synthetic settings: no request ever reaches a real Supabase project.
   process.env.SUPABASE_URL = "https://supabase.test";
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
+  process.env.R2_ENDPOINT = "https://r2.test";
+  process.env.R2_BUCKET = "r2-test-bucket";
+  process.env.R2_ACCESS_KEY_ID = "test-r2-key";
+  process.env.R2_SECRET_ACCESS_KEY = "test-r2-secret";
+  process.env.MINIO_ENDPOINT = "http://127.0.0.1:9000";
+  process.env.MINIO_BUCKET = "minio-test-bucket";
+  process.env.MINIO_ACCESS_KEY = "test-minio-key";
+  process.env.MINIO_SECRET_KEY = "test-minio-secret";
   handler = (await import("../files/init")).default;
 });
 
@@ -90,6 +100,8 @@ test("init uses Placement's cost and provider and stores pending metadata for th
   assert.equal(result.provider, "r2");
   assert.equal(result.estimatedCostUsd, 0.0002);
   assert.match(result.fileId, /^[0-9a-f-]{36}$/);
+  assert.match(result.uploadUrl, /^https:\/\/.*r2-test-bucket.*X-Amz-Signature=/);
+  assert.ok(result.uploadUrl.includes(`${userId}/${result.fileId}`));
   assert.ok(Math.abs(Date.parse(result.expiresAt) - Date.now() - 7 * 86_400_000) < 5000);
   assert.deepEqual(placementRequests, [{ body: { sizeBytes: 1024, retentionDays: 7, expectedReads: 2 },
     key: "test-service-key" }]);
@@ -110,6 +122,7 @@ test("local storage keeps Placement's estimate but stores the file in MinIO", as
   const response = await call();
   assert.equal(response.status, 200);
   assert.equal((response.body as InitUploadResponse).provider, "minio");
+    assert.match((response.body as InitUploadResponse).uploadUrl, /^http:\/\/127\.0\.0\.1:9000\/minio-test-bucket\//);
   assert.equal((response.body as InitUploadResponse).estimatedCostUsd, 0.0002);
   assert.equal((writes[0].body as Record<string, unknown>).provider, "minio");
 });
@@ -178,3 +191,16 @@ for (const cleanupError of [false, true]) {
     assert.equal(JSON.stringify(logs).includes("private database row detail"), false);
   });
 }
+
+test("presign failure returns 500 without creating rows", async t => {
+  const { writes } = setup(t);
+  delete process.env.R2_BUCKET;
+  try {
+    assert.deepEqual(await call(), { status: 500, body: {
+      error: "storage_error", message: "Could not prepare the upload",
+    } });
+    assert.deepEqual(writes, []);
+  } finally {
+    process.env.R2_BUCKET = "r2-test-bucket";
+  }
+});
