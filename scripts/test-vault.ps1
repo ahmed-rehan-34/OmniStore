@@ -26,7 +26,7 @@
 #      npm run test:vault
 #
 # NOTES
-# - Each run creates one file row for user A. Delete test rows in Supabase if needed.
+# - each run leaves two pending rows for user A (the wrong-size one and the pending-delete one) plus their objects, if any
 # - Vault creation is create-only: the first run for a user gets 201, later runs get 409.
 # - The script exits with code 1 if any check fails.
 
@@ -158,6 +158,20 @@ $confirm2 = (@{ fileId = $init2.fileId } | ConvertTo-Json)
 $wrong = Put-Bytes $init2.uploadUrl (New-Object byte[] 999)
 Check "wrong-size upload is rejected" $true ($wrong -in 400, 403)
 Check "confirm after rejected upload"  409 (Status Post "$base/files/confirm" $tokenA $confirm2)
+
+# Delete flow
+$delUrl = "$base/files?fileId=$($init.fileId)"
+$pendingInit = New-Init 1024
+$pendingUrl = "$base/files?fileId=$($pendingInit.fileId)"
+
+Check "delete without token"                 401 (Status Delete $delUrl $null $null)
+Check "delete with malformed fileId"         400 (Status Delete "$base/files?fileId=not-a-uuid" $tokenA $null)
+Check "delete without fileId"                400 (Status Delete "$base/files" $tokenA $null)
+Check "B cannot delete A's file"             404 (Status Delete $delUrl $tokenB $null)
+Check "delete of a pending file is rejected" 409 (Status Delete $pendingUrl $tokenA $null)
+Check "A deletes own available file"         200 (Status Delete $delUrl $tokenA $null)
+Check "delete twice"                         404 (Status Delete $delUrl $tokenA $null)
+Check "confirm after delete"                 404 (Status Post "$base/files/confirm" $tokenA $confirm)
 
 Write-Host ""
 if ($script:failed -eq 0) { Write-Host "All checks passed." -ForegroundColor Green }
