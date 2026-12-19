@@ -94,7 +94,7 @@ export function UploadDialog({
       if (!controller.signal.aborted)
         setError(
           errorMessage(failure) +
-            " An incomplete upload may remain in your file list; delete it before retrying.",
+            " An incomplete upload may remain in your file list.",
         );
     } finally {
       if (!controller.signal.aborted) {

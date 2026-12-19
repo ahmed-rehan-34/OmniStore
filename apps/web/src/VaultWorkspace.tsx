@@ -24,12 +24,14 @@ import { Modal } from "./components/Modal";
 import { StorageMap } from "./components/StorageMap";
 import { VaultHeader } from "./components/VaultHeader";
 import { UploadDialog } from "./components/UploadDialog";
+import { ExportDialog } from "./components/ExportDialog";
 import { useViewNavigation } from "./hooks/useViewNavigation";
 import { useVaultFiles } from "./hooks/useVaultFiles";
 import { errorMessage, type VaultApi } from "./lib/api";
 import { downloadFile, saveDownload } from "./lib/transfers";
 import {
   canDownload,
+  canDelete,
   formatBytes,
   formatDate,
   isCleanup,
@@ -42,7 +44,7 @@ import {
   type VaultView,
 } from "./lib/files";
 
-type Overlay = "upload" | "providers" | "about" | "activity" | null;
+type Overlay = "upload" | "export" | "providers" | "about" | "activity" | null;
 type Category = "all" | FileKind;
 const CATEGORIES: Array<{ id: Category; label: string }> = [
   { id: "all", label: "All files" },
@@ -65,10 +67,8 @@ export function VaultWorkspace({
   onSignOut: () => void;
 }) {
   const { contentRef, transitionTo, cancelTransition } = useViewNavigation();
-  const { files, costSummary, markDeleting, loading, error, reload } = useVaultFiles(
-    api,
-    vaultKey,
-  );
+  const { files, costSummary, removeDeleted, loading, error, reload } =
+    useVaultFiles(api, vaultKey);
   const [view, setView] = useState<VaultView>("files");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
@@ -215,25 +215,26 @@ export function VaultWorkspace({
     let completed = 0;
     try {
       for (const file of deletingFiles) {
+        if (!canDelete(file)) continue;
         await api.deleteFile(file.id, signal);
         signal.throwIfAborted();
         completed++;
-        markDeleting(file.id);
-        notify(`Deletion requested for ${file.name}.`);
+        removeDeleted(file.id);
+        notify(`${file.name} permanently deleted.`);
       }
       setSelectedFile(null);
       clearSelection();
-      navigate("cleanup");
     } catch (failure) {
       if (!signal.aborted)
         setOperationError(
-          `${completed ? `${completed} deletion request(s) accepted. ` : ""}${errorMessage(failure)} Refresh before retrying.`,
+          `${completed ? `${completed} file(s) deleted. ` : ""}${errorMessage(failure)} Any files not deleted remain in your vault.`,
         );
     } finally {
       operationBusy.current = false;
       if (!signal.aborted) {
         setBusy(false);
         setDeletingFiles([]);
+        void reload();
       }
     }
   }
@@ -284,6 +285,21 @@ export function VaultWorkspace({
               </p>
             </div>
             <div className="heading-tools">
+              <button
+                className="button button-secondary export-action"
+                type="button"
+                disabled={
+                  busy ||
+                  loading ||
+                  !files.some(
+                    (file) => canDownload(file, now) && !file.nameUnreadable,
+                  )
+                }
+                onClick={() => setOverlay("export")}
+              >
+                <ArrowDownToLine size={15} />
+                Export files
+              </button>
               <button
                 className="icon-button"
                 type="button"
@@ -498,6 +514,19 @@ export function VaultWorkspace({
                 </button>
                 <strong>{selectedFiles.length} selected</strong>
                 <span className="selection-divider" />
+                <button
+                  type="button"
+                  disabled={
+                    busy ||
+                    !selectedFiles.some(
+                      (file) => canDownload(file, now) && !file.nameUnreadable,
+                    )
+                  }
+                  onClick={() => setOverlay("export")}
+                >
+                  <ArrowDownToLine size={17} />
+                  <span>Export selected</span>
+                </button>
                 {inspectedFile && (
                   <button
                     type="button"
@@ -514,16 +543,9 @@ export function VaultWorkspace({
                 )}
                 <button
                   type="button"
-                  disabled={
-                    busy ||
-                    selectedFiles.every((file) => file.status === "deleting")
-                  }
+                  disabled={busy || !selectedFiles.some(canDelete)}
                   onClick={() =>
-                    setDeletingFiles(
-                      selectedFiles.filter(
-                        (file) => file.status !== "deleting",
-                      ),
-                    )
+                    setDeletingFiles(selectedFiles.filter(canDelete))
                   }
                 >
                   <Trash2 size={17} />
@@ -640,6 +662,21 @@ export function VaultWorkspace({
               `${name} uploaded to ${PROVIDERS[result.provider].name}. Estimated storage cost: $${result.estimatedCostUsd.toFixed(6)}.`,
             );
             void reload();
+          }}
+        />
+      )}
+      {overlay === "export" && (
+        <ExportDialog
+          api={api}
+          vaultKey={vaultKey}
+          files={files}
+          selectedIds={selectedIds}
+          onClose={() => setOverlay(null)}
+          onComplete={(count) => {
+            setOverlay(null);
+            notify(
+              `${count} ${count === 1 ? "file" : "files"} exported as an unencrypted ZIP.`,
+            );
           }}
         />
       )}
@@ -806,7 +843,7 @@ export function VaultWorkspace({
             <button
               className="button button-secondary"
               type="button"
-              disabled={busy || selectedFile.status === "deleting"}
+              disabled={busy || !canDelete(selectedFile)}
               onClick={() => {
                 setDeletingFiles([selectedFile]);
                 setSelectedFile(null);
@@ -849,8 +886,8 @@ export function VaultWorkspace({
             ) : (
               "These files"
             )}{" "}
-            will be scheduled for permanent deletion. You cannot restore them
-            from this vault.
+            will be permanently deleted. You cannot restore them from this
+            vault.
           </p>
           <div className="modal-footer">
             <button

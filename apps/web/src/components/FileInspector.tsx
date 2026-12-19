@@ -3,6 +3,7 @@ import { FileTypeIcon } from "./FileTable";
 import {
   DAY_MS,
   canDownload,
+  canDelete,
   STATUS_LABELS,
   formatBytes,
   formatDate,
@@ -88,7 +89,7 @@ export function FileInspector({
         <button
           className="text-action"
           type="button"
-          disabled={busy || file.status === "deleting"}
+          disabled={busy || !canDelete(file)}
           onClick={() => onDelete(file)}
         >
           <Trash2 size={16} />

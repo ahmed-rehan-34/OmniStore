@@ -70,7 +70,7 @@ export interface DownloadResponse {
 }
 
 // DELETE /api/vault/files?id=<fileId>
-export interface DeleteFileResponse { fileId: string; status: "deleting"; }
+export interface DeleteFileResponse { fileId: string; status: "deleted"; }
 
 // Vault keys (set up once per user)
 // PUT /api/vault/vault, GET /api/vault/vault
