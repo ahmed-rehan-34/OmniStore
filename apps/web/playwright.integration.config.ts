@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 import { loadEnvFile } from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 loadEnvFile(join(root, ".env"));
@@ -32,6 +33,8 @@ if (
 
 export default defineConfig({
   testDir: "./integration",
+  // Keep browser download artifacts outside Vercel's workspace file watcher.
+  outputDir: join(tmpdir(), "omnistore-live-integration-results"),
   workers: 1,
   timeout: 180_000,
   expect: { timeout: 20_000 },

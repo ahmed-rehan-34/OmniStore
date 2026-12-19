@@ -49,7 +49,11 @@ export function exportFilename(original: string, used: Set<string>): string {
     .replace(/[\x00-\x1f\x7f-\x9f<>:"/\\|?*]/g, "_")
     .replace(/[. ]+$/g, "")
     .trim();
-  safe = Array.from(safe).slice(0, 180).join("") || "file";
+  safe =
+    Array.from(safe)
+      .slice(0, 180)
+      .join("")
+      .replace(/[. ]+$/g, "") || "file";
   if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(safe))
     safe = "_" + safe;
   const dot = safe.lastIndexOf(".");

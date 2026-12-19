@@ -13,6 +13,7 @@ interface FileDownloadRow {
   object_key: string;
   provider: Provider;
   status: string;
+  expires_at: string;
 }
 
 interface FileKeyRow {
@@ -36,12 +37,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (!fileId || !UUID_RE.test(fileId)) {
     return res
       .status(400)
-      .json({ error: "invalid_request", message: "Valid file id query parameter is required" });
+      .json({
+        error: "invalid_request",
+        message: "Valid file id query parameter is required",
+      });
   }
 
   const { data: fileRow, error: fileError } = await admin
     .from("files")
-    .select("id, owner_id, encrypted_name, object_key, provider, status")
+    .select(
+      "id, owner_id, encrypted_name, object_key, provider, status, expires_at",
+    )
     .eq("id", fileId)
     .maybeSingle<FileDownloadRow>();
 
@@ -49,7 +55,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error("download file lookup failed", fileError);
     return res
       .status(500)
-      .json({ error: "database_error", message: "Failed to load file metadata" });
+      .json({
+        error: "database_error",
+        message: "Failed to load file metadata",
+      });
   }
 
   if (!fileRow || fileRow.owner_id !== userId) {
@@ -61,7 +70,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (fileRow.status !== "available") {
     return res
       .status(409)
-      .json({ error: "conflict", message: `File is not available for download (${fileRow.status})` });
+      .json({
+        error: "conflict",
+        message: `File is not available for download (${fileRow.status})`,
+      });
+  }
+
+  const expiresAt = Date.parse(fileRow.expires_at);
+  if (!Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+    return res
+      .status(409)
+      .json({ error: "expired", message: "File retention has ended" });
   }
 
   const { data: keyRow, error: keyError } = await admin
@@ -74,7 +93,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error("download key lookup failed", keyError);
     return res
       .status(500)
-      .json({ error: "database_error", message: "Failed to load file key metadata" });
+      .json({
+        error: "database_error",
+        message: "Failed to load file key metadata",
+      });
   }
 
   if (!keyRow) {
@@ -84,7 +106,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const downloadUrl = await presignDownload(fileRow.provider, fileRow.object_key);
+    const downloadUrl = await presignDownload(
+      fileRow.provider,
+      fileRow.object_key,
+    );
 
     const body: DownloadResponse = {
       downloadUrl,
@@ -98,6 +123,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     console.error("presignDownload failed", err);
     return res
       .status(500)
-      .json({ error: "storage_error", message: "Failed to generate download URL" });
+      .json({
+        error: "storage_error",
+        message: "Failed to generate download URL",
+      });
   }
 }

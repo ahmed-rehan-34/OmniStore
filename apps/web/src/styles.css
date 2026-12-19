@@ -467,6 +467,7 @@ svg {
 }
 .selection-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 11px;
   min-height: 43px;

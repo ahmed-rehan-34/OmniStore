@@ -530,7 +530,7 @@ test("auto-lock cancels an upload in progress and never confirms it", async ({
 
 test("export all and selected files produces readable ZIPs containing verified originals", async ({
   page,
-}) => {
+}, testInfo) => {
   const state = await fixture(page, true);
   await signIn(page);
   await unlock(page);
@@ -562,12 +562,27 @@ test("export all and selected files produces readable ZIPs containing verified o
   await page
     .getByRole("checkbox", { name: "Select Project proposal.pdf", exact: true })
     .check();
+  await page.setViewportSize({ width: 320, height: 844 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= innerWidth,
+    ),
+  ).toBe(true);
   await page
     .getByRole("button", { name: "Export selected", exact: true })
     .click();
   await expect(
     page.getByRole("radio", { name: /Selected available files/ }),
   ).toBeChecked();
+  expect(
+    await page
+      .getByRole("dialog")
+      .evaluate((element) => element.scrollWidth <= element.clientWidth),
+  ).toBe(true);
+  await page.screenshot({
+    path: testInfo.outputPath("export-mobile.png"),
+    fullPage: true,
+  });
   await page
     .getByRole("checkbox", {
       name: "I understand that the exported ZIP contains unencrypted files.",

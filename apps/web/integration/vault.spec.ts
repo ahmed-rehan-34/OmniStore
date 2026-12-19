@@ -9,6 +9,10 @@ import {
 import { randomBytes, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { unzipSync } from "fflate";
+import {
+  createSupabaseStore,
+  executeLifecycleRun,
+} from "../../../api/lifecycle/run";
 
 // Real API, Auth, database and S3-compatible storage. No page.route interception.
 const admin = createClient(
@@ -106,13 +110,11 @@ async function unlock(page: Page) {
 }
 async function upload(page: Page, name: string, bytes: Buffer) {
   await page.getByRole("button", { name: "Upload file", exact: true }).click();
-  await page
-    .getByLabel("Choose a file", { exact: true })
-    .setInputFiles({
-      name,
-      mimeType: "application/octet-stream",
-      buffer: bytes,
-    });
+  await page.getByLabel("Choose a file", { exact: true }).setInputFiles({
+    name,
+    mimeType: "application/octet-stream",
+    buffer: bytes,
+  });
   await page
     .getByRole("button", { name: "Encrypt & upload", exact: true })
     .click();
@@ -146,6 +148,12 @@ test("real account, encrypted upload/list/download/export/delete and cross-user 
     ["integration binary.bin", randomBytes(65537)],
   ]);
   const errors: string[] = [];
+  let ownerAuthorization = "";
+  page.on("request", (request) => {
+    if (request.url().includes("/api/vault/"))
+      ownerAuthorization =
+        request.headers().authorization || ownerAuthorization;
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   await signIn(page);
   await createVault(page);
@@ -298,5 +306,78 @@ test("real account, encrypted upload/list/download/export/delete and cross-user 
     .select("file_id")
     .eq("file_id", deleted.id);
   expect(keys.data).toEqual([]);
+
+  // Expiry must be enforced by the API even before the scheduled cleanup runs.
+  const last = remaining.data![0];
+  const expired = await admin
+    .from("files")
+    .update({ expires_at: "2000-01-01T00:00:00Z" })
+    .eq("id", last.id)
+    .eq("owner_id", users[0].id);
+  if (expired.error)
+    throw new Error("Could not expire this run's disposable file.");
+  const expiredDownload = await page.request.get(
+    `http://127.0.0.1:5175/api/vault/files/download?id=${last.id}`,
+    { headers: { Authorization: ownerAuthorization } },
+  );
+  expect(expiredDownload.status()).toBe(409);
+  await page
+    .getByRole("button", { name: "Refresh files", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Cleanup", exact: false }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "Details for integration binary.bin",
+      exact: true,
+    }),
+  ).toBeVisible();
+
+  // The real lifecycle store uses the live DB, with an additional owner filter
+  // on every files query so no other user's expired rows can be touched.
+  const scoped = createClient(
+    process.env.SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      auth: { persistSession: false, autoRefreshToken: false },
+      global: {
+        fetch: async (input, init) => {
+          const request = new Request(input, init);
+          const url = new URL(request.url);
+          if (url.pathname === "/rest/v1/files")
+            url.searchParams.set("owner_id", `eq.${users[0].id}`);
+          return fetch(new Request(url, request));
+        },
+      },
+    },
+  );
+  const store = createSupabaseStore(scoped);
+  const failedRun = await executeLifecycleRun({
+    store,
+    deleteObject: async () => {
+      throw new Error("Injected test storage outage");
+    },
+    log: () => undefined,
+  });
+  expect(failedRun).toEqual({ scanned: 1, deleted: 0, failed: 1 });
+  const retryRun = await executeLifecycleRun({ store, log: () => undefined });
+  expect(retryRun).toEqual({ scanned: 1, deleted: 1, failed: 0 });
+  await page
+    .getByRole("button", { name: "Refresh files", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Details for integration binary.bin",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  const lifecycleStatus = await page.request.get(
+    "http://127.0.0.1:5175/api/lifecycle/status",
+    { headers: { "x-service-key": process.env.LIFECYCLE_SERVICE_KEY! } },
+  );
+  expect(lifecycleStatus.status()).toBe(200);
+  const unauthorizedRun = await page.request.post(
+    "http://127.0.0.1:5175/api/lifecycle/run",
+  );
+  expect(unauthorizedRun.status()).toBe(401);
   expect(errors).toEqual([]);
 });

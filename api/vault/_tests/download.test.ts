@@ -15,7 +15,7 @@ const envNames = [
 ] as const;
 
 const originalEnv = Object.fromEntries(
-  envNames.map((name) => [name, process.env[name]])
+  envNames.map((name) => [name, process.env[name]]),
 );
 
 const ownerId = "00000000-0000-4000-8000-000000000001";
@@ -53,43 +53,55 @@ interface MockOptions {
 
 function setup(t: TestContext, options: MockOptions = {}) {
   t.mock.method(console, "error", () => {});
-  t.mock.method(globalThis, "fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
-    const url = new URL(request.url);
-    assert.equal(url.origin, "https://supabase.test", "unexpected external request");
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      const url = new URL(request.url);
+      assert.equal(
+        url.origin,
+        "https://supabase.test",
+        "unexpected external request",
+      );
 
-    if (url.pathname === "/auth/v1/user") {
-      return Response.json({ id: ownerId });
-    }
+      if (url.pathname === "/auth/v1/user") {
+        return Response.json({ id: ownerId });
+      }
 
-    if (url.pathname === "/rest/v1/files") {
-      if (options.fileFail) {
+      if (url.pathname === "/rest/v1/files") {
+        if (options.fileFail) {
+          return Response.json(
+            { code: "XX000", message: "private database detail" },
+            { status: 500 },
+          );
+        }
         return Response.json(
-          { code: "XX000", message: "private database detail" },
-          { status: 500 }
+          options.fileRow
+            ? { expires_at: "2030-01-01T00:00:00Z", ...options.fileRow }
+            : null,
         );
       }
-      return Response.json(options.fileRow ?? null);
-    }
 
-    if (url.pathname === "/rest/v1/file_keys") {
-      if (options.keyFail) {
-        return Response.json(
-          { code: "XX000", message: "private key database detail" },
-          { status: 500 }
-        );
+      if (url.pathname === "/rest/v1/file_keys") {
+        if (options.keyFail) {
+          return Response.json(
+            { code: "XX000", message: "private key database detail" },
+            { status: 500 },
+          );
+        }
+        return Response.json(options.keyRow ?? null);
       }
-      return Response.json(options.keyRow ?? null);
-    }
 
-    return new Response("Not Found", { status: 404 });
-  });
+      return new Response("Not Found", { status: 404 });
+    },
+  );
 }
 
 async function call(
   method = "GET",
   query: Record<string, unknown> = { id: fileId },
-  token = "test-access-token"
+  token = "test-access-token",
 ) {
   let status = 0;
   let result: unknown;
@@ -115,7 +127,7 @@ async function call(
       query,
       headers: token ? { authorization: `Bearer ${token}` } : {},
     } as VercelRequest,
-    response as unknown as VercelResponse
+    response as unknown as VercelResponse,
   );
 
   return { status, headers, body: result };
@@ -145,6 +157,22 @@ test("returns 200 with presigned downloadUrl and key metadata for an available o
   assert.equal(body.encryptedName, "enc-name.bin");
   assert.ok(body.downloadUrl.startsWith("http://127.0.0.1:9000/"));
   assert.ok(body.downloadUrl.includes("X-Amz-Signature="));
+});
+
+test("an expired owned file cannot be downloaded before lifecycle changes its status", async (t) => {
+  setup(t, {
+    fileRow: {
+      id: fileId,
+      owner_id: ownerId,
+      encrypted_name: "expired",
+      object_key: `${ownerId}/${fileId}`,
+      provider: "minio",
+      status: "available",
+      expires_at: "2000-01-01T00:00:00Z",
+    },
+    keyRow: { wrapped_key: "wrapped", iv: "iv" },
+  });
+  assert.equal((await call()).status, 409);
 });
 
 test("rejects wrong method (405 + Allow), missing token (401), and invalid id (400)", async (t) => {
@@ -188,7 +216,11 @@ test("returns 409 when file status is not available", async (t) => {
         status,
       },
     });
-    assert.equal((await call()).status, 409, `expected 409 for status ${status}`);
+    assert.equal(
+      (await call()).status,
+      409,
+      `expected 409 for status ${status}`,
+    );
   }
 });
 
@@ -209,7 +241,9 @@ test("returns 404 when key metadata is missing and 500 without leaking DB detail
   setup(t, { fileFail: true });
   const fileFailed = await call();
   assert.equal(fileFailed.status, 500);
-  assert.ok(!JSON.stringify(fileFailed.body).includes("private database detail"));
+  assert.ok(
+    !JSON.stringify(fileFailed.body).includes("private database detail"),
+  );
 
   setup(t, {
     fileRow: {
@@ -224,5 +258,7 @@ test("returns 404 when key metadata is missing and 500 without leaking DB detail
   });
   const keyFailed = await call();
   assert.equal(keyFailed.status, 500);
-  assert.ok(!JSON.stringify(keyFailed.body).includes("private key database detail"));
+  assert.ok(
+    !JSON.stringify(keyFailed.body).includes("private key database detail"),
+  );
 });
