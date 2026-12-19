@@ -63,6 +63,14 @@ export function canDownload(file: FileSummary, now = Date.now()): boolean {
   return file.status === "available" && !isCleanup(file, now);
 }
 
+export function canDelete(file: FileSummary): boolean {
+  return (
+    file.status === "available" ||
+    file.status === "expired" ||
+    file.status === "delete_failed"
+  );
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1_000) return `${bytes} B`;
   if (bytes < 1_000_000) return `${(bytes / 1_000).toFixed(0)} KB`;

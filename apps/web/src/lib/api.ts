@@ -203,7 +203,7 @@ export function createVaultApi(
         "DELETE",
         undefined,
         (value): value is DeleteFileResponse =>
-          object(value) && value.fileId === id && value.status === "deleting",
+          object(value) && value.fileId === id && value.status === "deleted",
         signal,
       ),
   };

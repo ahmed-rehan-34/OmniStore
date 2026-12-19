@@ -38,6 +38,7 @@ async function fixture(page: Page, seeded = false) {
     files: [] as StoredFile[],
     failList: false,
     failPut: false,
+    failDelete: false,
     unauthorized: false,
     confirmations: 0,
     holdPut: false,
@@ -164,9 +165,21 @@ async function fixture(page: Page, seeded = false) {
       const file = state.files.find(
         (entry) => entry.summary.id === url.searchParams.get("id"),
       )!;
-      file.summary.status = "deleting";
+      if (state.failDelete) {
+        file.summary.status = "delete_failed";
+        await route.fulfill({
+          status: 502,
+          json: { error: "storage_unavailable" },
+        });
+        return;
+      }
+      if (file.summary.status === "pending") {
+        await route.fulfill({ status: 409, json: { error: "wrong_status" } });
+        return;
+      }
+      state.files = state.files.filter((entry) => entry !== file);
       await route.fulfill({
-        json: { fileId: file.summary.id, status: "deleting" },
+        json: { fileId: file.summary.id, status: "deleted" },
       });
     } else if (state.failList)
       await route.fulfill({ status: 404, json: { error: "not_found" } });
@@ -288,12 +301,16 @@ test("create, encrypt, upload, download, lock, unlock and request permanent dele
     .getByRole("button", { name: "Delete permanently", exact: true })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Cleanup", exact: true }),
+    page.getByRole("heading", { name: "Personal vault", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("cell", { name: "Deletion requested", exact: true }),
-  ).toBeVisible();
-  expect(state.files[0].summary.status).toBe("deleting");
+    page.getByRole("button", {
+      name: "Details for private notes.txt",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  await expect(page.locator(".vault-summary")).toContainText("0 files");
+  expect(state.files).toHaveLength(0);
   const browserStorage = await page.evaluate(() =>
     JSON.stringify({ ...localStorage, ...sessionStorage }),
   );
@@ -377,6 +394,56 @@ test("failed storage PUT leaves an incomplete record, never a success", async ({
   await expect(
     page.getByRole("button", { name: "Download", exact: true }),
   ).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Delete file", exact: true }),
+  ).toBeDisabled();
+});
+
+test("failed deletion keeps the file visible and supports retry", async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  state.failDelete = true;
+  await signIn(page);
+  await unlock(page);
+  await page
+    .getByRole("button", {
+      name: "Details for Project proposal.pdf",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Delete file", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete permanently", exact: true })
+    .click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Any files not deleted remain",
+  );
+  await page.getByRole("button", { name: "Cleanup", exact: false }).click();
+  await expect(
+    page.getByRole("button", {
+      name: "Details for Project proposal.pdf",
+      exact: true,
+    }),
+  ).toBeVisible();
+  state.failDelete = false;
+  await page
+    .getByRole("button", {
+      name: "Details for Project proposal.pdf",
+      exact: true,
+    })
+    .click();
+  await page.getByRole("button", { name: "Delete file", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Delete permanently", exact: true })
+    .click();
+  await expect(
+    page.getByRole("button", {
+      name: "Details for Project proposal.pdf",
+      exact: true,
+    }),
+  ).toHaveCount(0);
+  expect(state.files).toHaveLength(2);
 });
 
 test("mobile filters, grid and reduced-motion navigation retain the approved layout", async ({

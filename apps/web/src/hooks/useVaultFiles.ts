@@ -55,15 +55,12 @@ export function useVaultFiles(api: VaultApi, key: CryptoKey) {
     void reload();
     return () => request.current?.abort();
   }, [reload]);
-  function markDeleting(id: string) {
-    // An earlier list response must not undo a confirmed deletion request.
+  function removeDeleted(id: string) {
+    // An earlier list response must not restore a file already deleted on the server.
     request.current?.abort();
     setLoading(false);
-    setFiles((current) =>
-      current.map((file) =>
-        file.id === id ? { ...file, status: "deleting" } : file,
-      ),
-    );
+    setFiles((current) => current.filter((file) => file.id !== id));
+    setCostSummary(undefined);
   }
-  return { files, costSummary, markDeleting, loading, error, reload };
+  return { files, costSummary, removeDeleted, loading, error, reload };
 }

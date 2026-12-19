@@ -83,3 +83,23 @@ test("confirmation must identify the same file and a real available status", asy
   );
   await assert.rejects(api.confirm("original"), /Nothing was confirmed/);
 });
+
+test("delete accepts a completed deletion for this file, never a different file or queued response", async (t) => {
+  const responses = [
+    { fileId: "original", status: "deleted" },
+    { fileId: "different", status: "deleted" },
+    { fileId: "original", status: "deleting" },
+  ];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    assert.equal(url, "/api/vault/files?id=original");
+    assert.equal(init.method, "DELETE");
+    return Response.json(responses.shift());
+  });
+  const api = createVaultApi(
+    async () => "token",
+    () => undefined,
+  );
+  assert.equal((await api.deleteFile("original")).status, "deleted");
+  await assert.rejects(api.deleteFile("original"), /unexpected response/);
+  await assert.rejects(api.deleteFile("original"), /unexpected response/);
+});

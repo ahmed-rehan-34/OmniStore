@@ -30,6 +30,7 @@ import { errorMessage, type VaultApi } from "./lib/api";
 import { downloadFile, saveDownload } from "./lib/transfers";
 import {
   canDownload,
+  canDelete,
   formatBytes,
   formatDate,
   isCleanup,
@@ -65,10 +66,8 @@ export function VaultWorkspace({
   onSignOut: () => void;
 }) {
   const { contentRef, transitionTo, cancelTransition } = useViewNavigation();
-  const { files, costSummary, markDeleting, loading, error, reload } = useVaultFiles(
-    api,
-    vaultKey,
-  );
+  const { files, costSummary, removeDeleted, loading, error, reload } =
+    useVaultFiles(api, vaultKey);
   const [view, setView] = useState<VaultView>("files");
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<Category>("all");
@@ -215,25 +214,26 @@ export function VaultWorkspace({
     let completed = 0;
     try {
       for (const file of deletingFiles) {
+        if (!canDelete(file)) continue;
         await api.deleteFile(file.id, signal);
         signal.throwIfAborted();
         completed++;
-        markDeleting(file.id);
-        notify(`Deletion requested for ${file.name}.`);
+        removeDeleted(file.id);
+        notify(`${file.name} permanently deleted.`);
       }
       setSelectedFile(null);
       clearSelection();
-      navigate("cleanup");
     } catch (failure) {
       if (!signal.aborted)
         setOperationError(
-          `${completed ? `${completed} deletion request(s) accepted. ` : ""}${errorMessage(failure)} Refresh before retrying.`,
+          `${completed ? `${completed} file(s) deleted. ` : ""}${errorMessage(failure)} Any files not deleted remain in your vault.`,
         );
     } finally {
       operationBusy.current = false;
       if (!signal.aborted) {
         setBusy(false);
         setDeletingFiles([]);
+        void reload();
       }
     }
   }
@@ -514,16 +514,9 @@ export function VaultWorkspace({
                 )}
                 <button
                   type="button"
-                  disabled={
-                    busy ||
-                    selectedFiles.every((file) => file.status === "deleting")
-                  }
+                  disabled={busy || !selectedFiles.some(canDelete)}
                   onClick={() =>
-                    setDeletingFiles(
-                      selectedFiles.filter(
-                        (file) => file.status !== "deleting",
-                      ),
-                    )
+                    setDeletingFiles(selectedFiles.filter(canDelete))
                   }
                 >
                   <Trash2 size={17} />
@@ -806,7 +799,7 @@ export function VaultWorkspace({
             <button
               className="button button-secondary"
               type="button"
-              disabled={busy || selectedFile.status === "deleting"}
+              disabled={busy || !canDelete(selectedFile)}
               onClick={() => {
                 setDeletingFiles([selectedFile]);
                 setSelectedFile(null);
@@ -849,8 +842,8 @@ export function VaultWorkspace({
             ) : (
               "These files"
             )}{" "}
-            will be scheduled for permanent deletion. You cannot restore them
-            from this vault.
+            will be permanently deleted. You cannot restore them from this
+            vault.
           </p>
           <div className="modal-footer">
             <button
