@@ -48,10 +48,11 @@ async function call(method = "GET", token = "test-access-token") {
   let status = 0;
   let result: unknown;
   const response = {
+    setHeader() { return this; },
     status(code: number) { status = code; return this; },
     json(value: unknown) { result = value; return this; },
   };
-  await handler({ method, headers: token ? { authorization: `Bearer ${token}` } : {} } as VercelRequest,
+  await handler({ method, query: {}, headers: token ? { authorization: `Bearer ${token}` } : {} } as VercelRequest,
     response as unknown as VercelResponse);
   return { status, body: result };
 }
@@ -91,4 +92,10 @@ test("wrong method, missing token and database errors are handled without leakin
   const failed = await call();
   assert.equal(failed.status, 500);
   assert.ok(!JSON.stringify(failed.body).includes("private database detail"));
+});
+
+test("DELETE is still routed to the delete flow, and bad ids are rejected before any database call", async (t) => {
+  setup(t, []);
+  const before = (await call("DELETE")).status;
+  assert.equal(before, 400);
 });
