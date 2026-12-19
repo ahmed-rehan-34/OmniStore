@@ -1,6 +1,6 @@
 # scripts/test-vault.ps1
 #
-# Regression checks for the Vault service (auth, validation, vault keys, confirm flow).
+# Regression checks for the Vault service (auth, validation, vault keys, confirm, download, delete flow).
 #
 # SETUP
 # 1. Start the API in another window from the repo root:
@@ -105,7 +105,7 @@ Check "init without token"  401 (Status Post "$base/files/init" $null $good)
 Check "vault without token" 401 (Status Get  "$base/vault" $null $null)
 
 # Validation
-Check "init over 100 MB"            400 (Status Post "$base/files/init" $tokenA $big)
+Check "init over 100 MB"             400 (Status Post "$base/files/init" $tokenA $big)
 Check "init with huge retentionDays" 400 (Status Post "$base/files/init" $tokenA $hugeRetention)
 Check "init with huge expectedReads" 400 (Status Post "$base/files/init" $tokenA $hugeReads)
 
@@ -127,6 +127,15 @@ function Put-Bytes($url, [byte[]]$bytes) {
   }
 }
 
+# Download helper: GETs raw bytes from a presigned URL
+function Get-Bytes($url) {
+  $r = Invoke-WebRequest -Method Get -Uri $url -UseBasicParsing
+  if ($r.Content -is [byte[]]) { return $r.Content }
+  $ms = New-Object System.IO.MemoryStream
+  $r.RawContentStream.CopyTo($ms)
+  return $ms.ToArray()
+}
+
 function New-Init($size) {
   $body = (@{ encryptedName = "n"; sizeBytes = $size; retentionDays = 7;
               expectedReads = 0; wrappedKey = "k"; iv = "i" } | ConvertTo-Json)
@@ -135,7 +144,10 @@ function New-Init($size) {
 }
 
 # Confirm flow with a real upload
-$init = New-Init 1024
+$payload = New-Object byte[] 1024
+(New-Object System.Random 42).NextBytes($payload)
+
+$init = New-Init $payload.Length
 $confirm = (@{ fileId = $init.fileId } | ConvertTo-Json)
 
 Check "init returns a provider" $true ($init.provider -in "minio","b2","r2")
@@ -148,9 +160,25 @@ Check "init returns a presigned URL" $true ($init.uploadUrl -match "X-Amz-Signat
 
 Check "B cannot confirm A's file"            404 (Status Post "$base/files/confirm" $tokenB $confirm)
 Check "confirm before upload is rejected"    409 (Status Post "$base/files/confirm" $tokenA $confirm)
-Check "upload exact size to presigned URL"   200 (Put-Bytes $init.uploadUrl (New-Object byte[] 1024))
+Check "upload exact size to presigned URL"   200 (Put-Bytes $init.uploadUrl $payload)
 Check "A confirms own file after upload"     200 (Status Post "$base/files/confirm" $tokenA $confirm)
 Check "confirm twice"                        409 (Status Post "$base/files/confirm" $tokenA $confirm)
+
+# Download flow (while file is available)
+$dlUrl = "$base/files/download?id=$($init.fileId)"
+Check "download without token"               401 (Status Get $dlUrl $null $null)
+Check "download with malformed id"           400 (Status Get "$base/files/download?id=not-a-uuid" $tokenA $null)
+Check "download without id"                  400 (Status Get "$base/files/download" $tokenA $null)
+Check "B cannot download A's file"           404 (Status Get $dlUrl $tokenB $null)
+
+$dl = Invoke-RestMethod -Method Get -Uri $dlUrl -Headers @{ Authorization = "Bearer $tokenA" }
+Check "download returns presigned URL" $true ($dl.downloadUrl -match "X-Amz-Signature=")
+Check "download returns key metadata" $true ($dl.wrappedKey -eq "k" -and $dl.iv -eq "i" -and $dl.encryptedName -eq "n")
+
+$downloaded = Get-Bytes $dl.downloadUrl
+Check "downloaded bytes match uploaded payload" $true (
+  [Convert]::ToBase64String($downloaded) -eq [Convert]::ToBase64String($payload)
+)
 
 # Wrong-size upload: the signature covers Content-Length, so storage must reject it
 $init2 = New-Init 1024
@@ -159,7 +187,6 @@ $wrong = Put-Bytes $init2.uploadUrl (New-Object byte[] 999)
 Check "wrong-size upload is rejected" $true ($wrong -in 400, 403)
 Check "confirm after rejected upload"  409 (Status Post "$base/files/confirm" $tokenA $confirm2)
 
-# Delete flow
 # Delete flow
 $delUrl = "$base/files?id=$($init.fileId)"
 $pendingInit = New-Init 1024
@@ -173,6 +200,7 @@ Check "delete of a pending file is rejected" 409 (Status Delete $pendingUrl $tok
 Check "A deletes own available file"         200 (Status Delete $delUrl $tokenA $null)
 Check "delete twice"                         404 (Status Delete $delUrl $tokenA $null)
 Check "confirm after delete"                 404 (Status Post "$base/files/confirm" $tokenA $confirm)
+Check "deleted object is gone from storage"  404 (Status Get $dl.downloadUrl $null $null)
 
 Write-Host ""
 if ($script:failed -eq 0) { Write-Host "All checks passed." -ForegroundColor Green }
