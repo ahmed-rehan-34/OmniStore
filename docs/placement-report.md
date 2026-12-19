@@ -42,7 +42,13 @@ Operating cost uses the Assignment 2 customer model: 40, 300 and 1,500 customers
 
 ### 2.2b Paced run (Assignment 2 definition)
 
-Assignment 2 defines each virtual user as one request every 10 s, so 10, 100 and 500 users send 1, 10 and 50 requests per second. The back-to-back run above is a much harder stress test than that. **TODO:** run `npx tsx evaluation/load.ts --paced`, paste the table from `evaluation/load-results-paced-local.md` here and say whether Assignment 2's p95 targets were met (Table 5.2: 500, 800 and 1,200 ms; Section 2.6 says 500 ms normal and 1,000 ms peak, so confirm which the team uses).
+Assignment 2 defines each virtual user as one request every 10 s, so 10, 100 and 500 users send 1, 10 and 50 requests per second. The back-to-back run above is a much harder stress test than that. 
+| Load | Users | Requests | Errors | Median ms | p95 ms | Requests/s | CPU | Peak memory | Instances | Assignment 2 p95 target |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Low | 10 | 60 | 0 | 3.5 | 7.6 | 1.0 | 0% | 74 MB | 1 process | 500 ms: met |
+| Normal | 100 | 600 | 0 | 2.6 | 4.3 | 10.0 | 0% | 73 MB | 1 process | 800 ms: met |
+| Peak | 500 | 3000 | 0 | 1.8 | 3.7 | 50.0 | 1% | 70 MB | 1 process | 1200 ms: met |
+With one request per user every 10 seconds, as Assignment 2 defines it, 3,660 requests from 10, 100 and 500 users completed with no errors. The 95th-percentile response time was 7.6, 4.3 and 3.7 ms, well under Assignment 2's targets of 500, 800 and 1,200 ms. This measures the Placement service alone on one laptop, so it does not show the whole application's latency or cloud scaling.
 
 ### 2.3 Explanation (scaling, bottlenecks, idle resources)
 
