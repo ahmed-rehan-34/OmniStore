@@ -24,6 +24,7 @@ import { Modal } from "./components/Modal";
 import { StorageMap } from "./components/StorageMap";
 import { VaultHeader } from "./components/VaultHeader";
 import { UploadDialog } from "./components/UploadDialog";
+import { ExportDialog } from "./components/ExportDialog";
 import { useViewNavigation } from "./hooks/useViewNavigation";
 import { useVaultFiles } from "./hooks/useVaultFiles";
 import { errorMessage, type VaultApi } from "./lib/api";
@@ -43,7 +44,7 @@ import {
   type VaultView,
 } from "./lib/files";
 
-type Overlay = "upload" | "providers" | "about" | "activity" | null;
+type Overlay = "upload" | "export" | "providers" | "about" | "activity" | null;
 type Category = "all" | FileKind;
 const CATEGORIES: Array<{ id: Category; label: string }> = [
   { id: "all", label: "All files" },
@@ -285,6 +286,21 @@ export function VaultWorkspace({
             </div>
             <div className="heading-tools">
               <button
+                className="button button-secondary export-action"
+                type="button"
+                disabled={
+                  busy ||
+                  loading ||
+                  !files.some(
+                    (file) => canDownload(file, now) && !file.nameUnreadable,
+                  )
+                }
+                onClick={() => setOverlay("export")}
+              >
+                <ArrowDownToLine size={15} />
+                Export files
+              </button>
+              <button
                 className="icon-button"
                 type="button"
                 aria-label="Refresh files"
@@ -498,6 +514,19 @@ export function VaultWorkspace({
                 </button>
                 <strong>{selectedFiles.length} selected</strong>
                 <span className="selection-divider" />
+                <button
+                  type="button"
+                  disabled={
+                    busy ||
+                    !selectedFiles.some(
+                      (file) => canDownload(file, now) && !file.nameUnreadable,
+                    )
+                  }
+                  onClick={() => setOverlay("export")}
+                >
+                  <ArrowDownToLine size={17} />
+                  <span>Export selected</span>
+                </button>
                 {inspectedFile && (
                   <button
                     type="button"
@@ -633,6 +662,21 @@ export function VaultWorkspace({
               `${name} uploaded to ${PROVIDERS[result.provider].name}. Estimated storage cost: $${result.estimatedCostUsd.toFixed(6)}.`,
             );
             void reload();
+          }}
+        />
+      )}
+      {overlay === "export" && (
+        <ExportDialog
+          api={api}
+          vaultKey={vaultKey}
+          files={files}
+          selectedIds={selectedIds}
+          onClose={() => setOverlay(null)}
+          onComplete={(count) => {
+            setOverlay(null);
+            notify(
+              `${count} ${count === 1 ? "file" : "files"} exported as an unencrypted ZIP.`,
+            );
           }}
         />
       )}

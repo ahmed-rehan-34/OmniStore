@@ -195,9 +195,11 @@ export async function downloadFile(
 }
 
 export function saveDownload(bytes: ArrayBuffer, name: string) {
-  const url = URL.createObjectURL(
-    new Blob([bytes], { type: "application/octet-stream" }),
-  );
+  saveBlob(new Blob([bytes], { type: "application/octet-stream" }), name);
+}
+
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
   link.download =

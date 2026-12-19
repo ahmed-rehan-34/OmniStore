@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
+import { unzipSync } from "fflate";
 import type { FileSummary, InitUploadRequest, VaultRecord } from "shared";
 import { createVault, encryptFile } from "../src/lib/crypto";
 
@@ -43,6 +44,9 @@ async function fixture(page: Page, seeded = false) {
     confirmations: 0,
     holdPut: false,
     releasePut: () => {},
+    corruptGet: false,
+    holdGet: false,
+    releaseGet: () => {},
   };
   if (seeded) {
     const created = await createVault(passphrase);
@@ -214,7 +218,15 @@ async function fixture(page: Page, seeded = false) {
       }
       file.bytes = route.request().postDataBuffer()!;
       await route.fulfill({ headers }).catch(() => undefined);
-    } else await route.fulfill({ body: file.bytes, headers });
+    } else {
+      if (state.holdGet)
+        await new Promise<void>((resolve) => {
+          state.releaseGet = resolve;
+        });
+      const body = Buffer.from(file.bytes);
+      if (state.corruptGet) body[0] ^= 1;
+      await route.fulfill({ body, headers }).catch(() => undefined);
+    }
   });
   return state;
 }
@@ -513,5 +525,110 @@ test("auto-lock cancels an upload in progress and never confirms it", async ({
   ).toBeVisible();
   state.releasePut();
   expect(state.confirmations).toBe(0);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+test("export all and selected files produces readable ZIPs containing verified originals", async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  await signIn(page);
+  await unlock(page);
+  await page.getByRole("button", { name: "Export files", exact: true }).click();
+  await expect(page.getByText("not encrypted", { exact: false })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Download ZIP", exact: true }),
+  ).toBeDisabled();
+  await page
+    .getByRole("checkbox", {
+      name: "I understand that the exported ZIP contains unencrypted files.",
+    })
+    .check();
+  const allDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ZIP", exact: true }).click();
+  const all = await allDownload;
+  const contents = unzipSync(
+    new Uint8Array(await readFile((await all.path())!)),
+  );
+  expect(Object.keys(contents).sort()).toEqual([
+    "Project proposal.pdf",
+    "Website assets.zip",
+    "Workspace moodboard.png",
+  ]);
+  expect(contents["Project proposal.pdf"]).toEqual(new Uint8Array(1500));
+  expect(contents["Workspace moodboard.png"]).toEqual(new Uint8Array(3000));
+  expect(contents["Website assets.zip"]).toEqual(new Uint8Array(4500));
+  expect(state.files).toHaveLength(3);
+  await page
+    .getByRole("checkbox", { name: "Select Project proposal.pdf", exact: true })
+    .check();
+  await page
+    .getByRole("button", { name: "Export selected", exact: true })
+    .click();
+  await expect(
+    page.getByRole("radio", { name: /Selected available files/ }),
+  ).toBeChecked();
+  await page
+    .getByRole("checkbox", {
+      name: "I understand that the exported ZIP contains unencrypted files.",
+    })
+    .check();
+  const selectedDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ZIP", exact: true }).click();
+  const selected = await selectedDownload;
+  expect(
+    Object.keys(
+      unzipSync(new Uint8Array(await readFile((await selected.path())!))),
+    ),
+  ).toEqual(["Project proposal.pdf"]);
+});
+
+test("corrupted export saves no archive and can be retried", async ({
+  page,
+}) => {
+  const state = await fixture(page, true);
+  state.corruptGet = true;
+  const downloads: string[] = [];
+  page.on("download", (file) => downloads.push(file.suggestedFilename()));
+  await signIn(page);
+  await unlock(page);
+  await page.getByRole("button", { name: "Export files", exact: true }).click();
+  await page
+    .getByRole("checkbox", {
+      name: "I understand that the exported ZIP contains unencrypted files.",
+    })
+    .check();
+  await page.getByRole("button", { name: "Download ZIP", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("No archive was saved");
+  expect(downloads).toHaveLength(0);
+  state.corruptGet = false;
+  const event = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Download ZIP", exact: true }).click();
+  await event;
+  expect(downloads).toHaveLength(1);
+});
+
+test("auto-lock cancels export without saving an archive", async ({ page }) => {
+  const state = await fixture(page, true);
+  state.holdGet = true;
+  const downloads: string[] = [];
+  page.on("download", (file) => downloads.push(file.suggestedFilename()));
+  await signIn(page);
+  await unlock(page);
+  await page.clock.install();
+  await page.getByRole("button", { name: "Export files", exact: true }).click();
+  await page
+    .getByRole("checkbox", {
+      name: "I understand that the exported ZIP contains unencrypted files.",
+    })
+    .check();
+  await page.getByRole("button", { name: "Download ZIP", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("0 of 3 files verified");
+  await page.clock.fastForward(15 * 60_000 + 1000);
+  await expect(
+    page.getByRole("heading", { name: "Your vault is locked" }),
+  ).toBeVisible();
+  state.releaseGet();
+  expect(downloads).toHaveLength(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
 });
