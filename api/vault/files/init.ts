@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { randomUUID } from "node:crypto";
 import { recommendPlacement, storageTarget } from "../_lib/placement";
+import { presignUpload } from "../_lib/storage";
 import { admin, requireUser } from "../_lib/supabase";
 
 const MAX = 104_857_600;
@@ -46,6 +47,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const objectKey = `${userId}/${fileId}`;
   const expiresAt = new Date(Date.now() + retentionDays * 86_400_000).toISOString();
 
+  // Presign first: it is local, and a failure here must not leave DB rows behind.
+  let upload;
+  try {
+    upload = await presignUpload(provider, objectKey, sizeBytes);
+  } catch (error) {
+    console.error("Presign failed:", error instanceof Error ? error.message : "unknown");
+    return res.status(500).json({
+      error: "storage_error",
+      message: "Could not prepare the upload",
+    });
+  }
+
   const { error: fileErr } = await admin.from("files").insert({
     id: fileId,
     owner_id: userId,
@@ -77,10 +90,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "db_error", message: "Could not store the file key" });
   }
 
-  // TODO: replace with a real presigned PUT URL (next branch: backend/presigned-urls)
-  const uploadUrl = `http://localhost:9000/stub/${objectKey}`;
-
   return res.status(200).json({
-    fileId, provider, estimatedCostUsd, uploadUrl, expiresAt,
+    fileId,
+    provider,
+    estimatedCostUsd,
+    uploadUrl: upload.uploadUrl,
+    uploadHeaders: upload.uploadHeaders,
+    expiresAt,
   });
 }

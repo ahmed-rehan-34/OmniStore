@@ -116,8 +116,26 @@ Check "PUT vault again is rejected" 409 (Status Put "$base/vault" $tokenA '{"kdf
 Check "GET vault" 200 (Status Get "$base/vault" $tokenA $null)
 
 # Confirm flow
-$init = Invoke-RestMethod -Method Post -Uri "$base/files/init" `
-  -Headers @{ Authorization = "Bearer $tokenA" } -ContentType "application/json" -Body $good
+# Upload helper: PUTs raw bytes to a presigned URL, returns the status code
+function Put-Bytes($url, [byte[]]$bytes) {
+  try {
+    $r = Invoke-WebRequest -Method Put -Uri $url -Body $bytes `
+      -ContentType "application/octet-stream" -UseBasicParsing
+    [int]$r.StatusCode
+  } catch {
+    [int]$_.Exception.Response.StatusCode.value__
+  }
+}
+
+function New-Init($size) {
+  $body = (@{ encryptedName = "n"; sizeBytes = $size; retentionDays = 7;
+              expectedReads = 0; wrappedKey = "k"; iv = "i" } | ConvertTo-Json)
+  Invoke-RestMethod -Method Post -Uri "$base/files/init" `
+    -Headers @{ Authorization = "Bearer $tokenA" } -ContentType "application/json" -Body $body
+}
+
+# Confirm flow with a real upload
+$init = New-Init 1024
 $confirm = (@{ fileId = $init.fileId } | ConvertTo-Json)
 
 Check "init returns a provider" $true ($init.provider -in "minio","b2","r2")
@@ -126,10 +144,20 @@ $numericCost = $cost -is [int] -or $cost -is [long] -or $cost -is [double] -or $
 Check "init returns a finite, non-negative numeric cost" $true (
   $numericCost -and -not [double]::IsNaN($cost) -and -not [double]::IsInfinity($cost) -and $cost -ge 0
 )
+Check "init returns a presigned URL" $true ($init.uploadUrl -match "X-Amz-Signature=")
 
-Check "B cannot confirm A's file" 404 (Status Post "$base/files/confirm" $tokenB $confirm)
-Check "A confirms own file"       200 (Status Post "$base/files/confirm" $tokenA $confirm)
-Check "confirm twice"             409 (Status Post "$base/files/confirm" $tokenA $confirm)
+Check "B cannot confirm A's file"            404 (Status Post "$base/files/confirm" $tokenB $confirm)
+Check "confirm before upload is rejected"    409 (Status Post "$base/files/confirm" $tokenA $confirm)
+Check "upload exact size to presigned URL"   200 (Put-Bytes $init.uploadUrl (New-Object byte[] 1024))
+Check "A confirms own file after upload"     200 (Status Post "$base/files/confirm" $tokenA $confirm)
+Check "confirm twice"                        409 (Status Post "$base/files/confirm" $tokenA $confirm)
+
+# Wrong-size upload: the signature covers Content-Length, so storage must reject it
+$init2 = New-Init 1024
+$confirm2 = (@{ fileId = $init2.fileId } | ConvertTo-Json)
+$wrong = Put-Bytes $init2.uploadUrl (New-Object byte[] 999)
+Check "wrong-size upload is rejected" $true ($wrong -in 400, 403)
+Check "confirm after rejected upload"  409 (Status Post "$base/files/confirm" $tokenA $confirm2)
 
 Write-Host ""
 if ($script:failed -eq 0) { Write-Host "All checks passed." -ForegroundColor Green }
