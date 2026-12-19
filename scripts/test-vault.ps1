@@ -160,13 +160,14 @@ Check "wrong-size upload is rejected" $true ($wrong -in 400, 403)
 Check "confirm after rejected upload"  409 (Status Post "$base/files/confirm" $tokenA $confirm2)
 
 # Delete flow
-$delUrl = "$base/files?fileId=$($init.fileId)"
+# Delete flow
+$delUrl = "$base/files?id=$($init.fileId)"
 $pendingInit = New-Init 1024
-$pendingUrl = "$base/files?fileId=$($pendingInit.fileId)"
+$pendingUrl = "$base/files?id=$($pendingInit.fileId)"
 
 Check "delete without token"                 401 (Status Delete $delUrl $null $null)
-Check "delete with malformed fileId"         400 (Status Delete "$base/files?fileId=not-a-uuid" $tokenA $null)
-Check "delete without fileId"                400 (Status Delete "$base/files" $tokenA $null)
+Check "delete with malformed id"             400 (Status Delete "$base/files?id=not-a-uuid" $tokenA $null)
+Check "delete without id"                    400 (Status Delete "$base/files" $tokenA $null)
 Check "B cannot delete A's file"             404 (Status Delete $delUrl $tokenB $null)
 Check "delete of a pending file is rejected" 409 (Status Delete $pendingUrl $tokenA $null)
 Check "A deletes own available file"         200 (Status Delete $delUrl $tokenA $null)

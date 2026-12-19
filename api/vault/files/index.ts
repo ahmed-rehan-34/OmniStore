@@ -16,11 +16,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const userId = await requireUser(req, res);
   if (!userId) return;
 
-  const fileId = req.query.fileId;
+  const fileId = req.query.id;
   if (typeof fileId !== "string" || !UUID_RE.test(fileId)) {
     return res
       .status(400)
-      .json({ error: "bad_request", message: "fileId query parameter must be a valid id" });
+      .json({ error: "bad_request", message: "id query parameter must be a valid file id" });
   }
 
   const result = await deleteOwnedFile(fileId, userId);
