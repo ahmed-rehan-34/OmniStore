@@ -3,6 +3,7 @@
   "installCommand": "npm install",
   "buildCommand": "npm run build --workspace @omnistore/web",
   "outputDirectory": "apps/web/dist",
+  "regions": ["hnd1"],
   "functions": {
     "api/**/*.ts": {
       "maxDuration": 30
