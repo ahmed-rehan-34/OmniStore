@@ -1,4 +1,5 @@
 import {
+  GetObjectCommand,
   HeadObjectCommand,
   PutObjectCommand,
   S3Client,
@@ -13,6 +14,7 @@ import {
 
 const REQUEST_TIMEOUT_MS = 10_000;
 export const UPLOAD_URL_TTL_SECONDS = 900;
+export const DOWNLOAD_URL_TTL_SECONDS = 300;
 
 // WHEN_REQUIRED stops newer SDK versions from adding checksum parameters that
 // browsers can't satisfy and that B2/R2/MinIO may reject on presigned URLs.
@@ -64,6 +66,28 @@ export async function presignUpload(
       }
     );
     return { uploadUrl, uploadHeaders: {} };
+  } finally {
+    client.destroy();
+  }
+}
+
+/**
+ * Creates a short-lived presigned GET URL for an object. Signing is local
+ * (no network call), so it does not check that the object exists; callers
+ * should only pass keys of files whose status is `available`.
+ */
+export async function presignDownload(
+  provider: Provider,
+  objectKey: string
+): Promise<string> {
+  const config = getProviderConfig(provider);
+  const client = createClient(config);
+  try {
+    return await getSignedUrl(
+      client,
+      new GetObjectCommand({ Bucket: config.bucket, Key: objectKey }),
+      { expiresIn: DOWNLOAD_URL_TTL_SECONDS }
+    );
   } finally {
     client.destroy();
   }
