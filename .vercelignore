@@ -14,3 +14,4 @@ apps/web/playwright-report/
 apps/web/test-results/
 api/**/_tests/
 api/lifecycle/scripts/
+evaluation/

@@ -85,3 +85,20 @@ A single provider wins when all data is read at a similar rate. Placement pays o
 - The 3 hour a week labour tier is not used, as Assignment 2 shows it cannot apply.
 - Provider free tiers are applied once per account, as in Assignment 2. Currency, tax and international fees are not modelled.
 - Assignment 2's S3 rates beyond the free tier came from a secondary source; verify them on AWS's page.
+
+## 6. Validation against the implemented prototype (20 December 2026)
+
+The prototype is running on Vercel Hobby with real Supabase, B2 and R2. Small production checks verified actual provider selection, encrypted object size, original-byte recovery, deletion and the cost panel. Logs and screenshots are in [the evidence directory](evidence/). Load and replica-scaling experiments are local only; they generate no cloud workload charges.
+
+| Per-customer view | Low | Normal | Peak |
+|---|---|---|---|
+| Modelled operating cost per customer/month | $1.51 | $0.53 | $0.43 |
+| Proposed charge per customer/month for 36 GB | $1.08 | $1.08 | $1.08 |
+
+The paid hosting tiers in sections 1–5 are commercial estimates inherited from Assignment 2, not the prototype's actual bill. [Vercel Hobby](https://vercel.com/pricing) has a $0 base plan; its Hobby status was checked using the authenticated team API. The actual Supabase subscription and provider invoices were not inspected. No revenue is collected and the payment fee is hypothetical. Do not report the modelled costs or savings as measured invoices.
+
+Published-price check: [B2](https://www.backblaze.com/cloud-storage/pricing) lists $6.95/TB per 30 days and $0.01/GB egress beyond 3× average storage, matching this engine. [R2 pricing](https://developers.cloudflare.com/r2/pricing/) retains $0.015/GB-month for existing pre-January-2027 subscriptions until 15 March 2027; new subscriptions from 1 January use $0.0185. Class A/B remain $4.50/$0.36 per million. The engine keeps its dated $0.015 rate; reprice the model when the account's effective rate changes.
+
+[Supabase pricing](https://supabase.com/pricing) publishes Free and Pro plans, with Pro starting at $25. Free-tier allowances are account-wide and cannot be promised for an individual file. The cost panel ignores those allowances; the commercial model applies them once per provider account.
+
+A small verification upload is not equivalent to the hypothetical customer population. For example, one million expected reads is an input to Placement, not one million requests sent during verification. Metadata/HEAD calls, cleanup retries, logging, version histories and taxes can add overhead not fully represented here. Compare measured file sizes and real provider choices with the model, while keeping actual charges unknown until invoices are available.

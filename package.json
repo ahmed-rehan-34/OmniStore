@@ -10,6 +10,9 @@
     "typecheck": "tsc --noEmit",
     "dev:api": "npx vercel@69.1.0 dev",
     "test": "tsx --test api/placement/_tests/*.test.ts api/vault/_tests/*.test.ts api/lifecycle/_tests/*.test.ts",
+    "test:operations": "tsx evaluation/operations.ts",
+    "test:scaling": "tsx evaluation/scaling.ts",
+    "test:production": "node --import tsx evaluation/verify-production.cjs",
     "test:vault": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/test-vault.ps1"
   },
   "devDependencies": {

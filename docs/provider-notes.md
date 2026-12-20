@@ -1,13 +1,13 @@
 # Storage provider notes
 
-Verified against live providers on 19 December 2026 using the scripts in `scripts/`.
+API checks were recorded on 19 December 2026. The full production browser workflow on both providers was verified on 20 December using `npm run test:production`; see [current evidence](../evaluation/evidence/production-workflow.json).
 
 ## Setup
 
 | Provider | Bucket | Notes |
 |---|---|---|
 | Backblaze B2 | `omnistore-b2-dev` | Private, Object Lock off, key scoped to this bucket (read and write) |
-| Cloudflare R2 | `omnistore-b2-dev` (rename to `omnistore-r2-dev`) | Private, Standard class, automatic location |
+| Cloudflare R2 | Read from R2_BUCKET | Private, Standard class; do not rename a live bucket without migrating metadata and objects |
 
 Env vars: `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT`. `STORAGE_MODE` must be unset for live runs (`local` forces MinIO).
 
@@ -27,10 +27,11 @@ Both providers enforce the signed `Content-Length`. The HEAD size check in `conf
 
 Placement picks the provider from cost. Tiny, rarely read files go to B2. The R2 script uses 10 MB with 100,000 expected reads so B2's egress charge makes R2 cheaper, and it fails if Placement picks anything else.
 
-## Known leftovers
+## Browser access and cleanup
 
-- Each run leaves one `pending` row (the wrong-size upload) because users cannot delete `pending` files. Lifecycle should clean abandoned `pending` rows.
-- Not tested: bucket CORS from the web origin, B2 versions listing in the console after many runs.
+- Production-origin CORS, encrypted browser uploads/downloads, ZIP export and object deletion now pass on both providers.
+- The older wrong-size scripts leave pending rows. Daily Lifecycle cleanup now expires uploads pending for 24 hours; the current production smoke test removes its own fixtures immediately.
+- Cloud cleanup of expired files, stale deletions and abandoned uploads was exercised on both providers. B2 deletion removes versions of the exact object key. A large version-history console audit is outside these checks.
 
 ## Cost baseline
 

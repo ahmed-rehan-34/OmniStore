@@ -1,57 +1,77 @@
 # Deployment runbook
 
-OmniStore deploys as one Vercel project from the repo root: the Vite web app (`apps/web`, output `apps/web/dist`) plus the serverless functions under `api/` (vault, placement, lifecycle). The project is owned by Ahmed's Vercel account and auto-deploys from `main`. Secrets are entered in the Vercel dashboard only, never in Git or chat.
+**Production:** https://omni-store-olive.vercel.app
 
-## Environment variables
+Deploy the repository root to the existing omni-store Vercel project. Ahmed owns deployment. Root vercel.json builds the web workspace into apps/web/dist and deploys root api/ functions. The project uses the Hobby plan; no paid plan or cloud peak testing is needed.
 
-| Variable | Where | Value / notes |
-|---|---|---|
-| `SUPABASE_URL` | Functions | Project URL |
-| `SUPABASE_SERVICE_ROLE_KEY` | Functions | Secret key. Never expose to the browser |
-| `B2_KEY_ID`, `B2_APP_KEY`, `B2_BUCKET`, `B2_ENDPOINT` | Functions | Backblaze B2 |
-| `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`, `R2_ENDPOINT` | Functions | Cloudflare R2 |
-| `PLACEMENT_SERVICE_KEY` | Functions | Random value, identical for Vault and Placement |
-| `PLACEMENT_SERVICE_URL` | Functions | `https://<production-domain>/api/placement/recommend`. Use the stable production domain, not a per-deployment URL |
-| `LIFECYCLE_PROVIDERS` | Functions | Must be `b2,r2` |
-| `LIFECYCLE_TIME_BUDGET_MS` | Functions | Optional, default 8000. Keep well under `maxDuration` |
-| `LIFECYCLE_SERVICE_KEY`| Functions | Auth secret for `POST /api/lifecycle/run` |
-| `CRON_SECRET` | Functions | Random secret Vercel sends as a Bearer token on cron `GET` calls. If unset, cron calls get 401. Only matters once a cron exists |
-| `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Build | Public values only |
+## Configuration
 
-Must NOT be set in production: `STORAGE_MODE` (forces MinIO), all `MINIO_*`.
-Local test scripts use `SUPABASE_PUBLISHABLE_KEY`; it is not a deployed variable.
+| Environment variable | Purpose |
+| --- | --- |
+| SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY | Server-only database/auth access |
+| VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY | Public frontend configuration |
+| B2_KEY_ID, B2_APP_KEY, B2_BUCKET, B2_ENDPOINT | B2 storage |
+| R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET, R2_ENDPOINT | R2 storage |
+| PLACEMENT_SERVICE_KEY | Vault → Placement service authentication |
+| PLACEMENT_SERVICE_URL | https://omni-store-olive.vercel.app/api/placement/recommend |
+| LIFECYCLE_PROVIDERS | b2,r2 in production |
+| LIFECYCLE_SERVICE_KEY | Protected manual cleanup and monitoring |
+| CRON_SECRET | Bearer authentication for scheduled GET cleanup |
+| LIFECYCLE_TIME_BUDGET_MS | Optional; default 8000 |
 
-## First deploy
+Keep STORAGE_MODE and MINIO_* unset in production. Configure Supabase Auth's site URL and confirmation redirects for the production origin. Never publish a service-role key through VITE_ variables.
 
-1. Ahmed creates or confirms the Vercel project (Root Directory = repo root) and enters the variables above.
-2. Deploy from `main`. Without a correct `PLACEMENT_SERVICE_URL`, `init` returns 502 by design.
-3. Set `PLACEMENT_SERVICE_URL` to the ~production domain and redeploy.
-4. Set CORS on both buckets (below).
+The updated production variables have been configured in Vercel. Change them through the dashboard or authenticated CLI and redeploy; local .env edits alone do not update Vercel. .vercelignore excludes local credentials, service state, evaluation evidence and the local migration script.
 
 ## Bucket CORS
 
-On both B2 and R2 allow origin = the production web origin, methods `PUT` and `GET`, request headers `Content-Type` and `Content-Length`. Without it browser uploads and downloads fail.
+Both buckets must allow the production origin. Merge this rule with any existing rules:
 
-## Verify
+~~~json
+[
+  {
+    "AllowedOrigins": ["https://omni-store-olive.vercel.app"],
+    "AllowedMethods": ["GET", "PUT", "HEAD"],
+    "AllowedHeaders": ["Content-Type", "Content-Length"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+~~~
 
-```powershell
-$env:API_BASE = "https://<production-domain>/api/vault"
-npm run test:vault
-.\scripts\verify-r2-roundtrip.ps1 -ApiBase https://<production-domain>
-.\scripts\verify-provider-roundtrip.ps1 -ApiBase https://<production-domain> -Providers b2
-```
+R2 object credentials can transfer files without being allowed to edit CORS. Use the bucket Settings page for that configuration. Browser transfers on both providers have been verified.
 
-`test-vault.ps1` assumes the deployed server uses live storage. Expect Placement to route to B2. Then do one upload and download from the browser.
+## Deploy and verify
 
-## Lifecycle cron
+From the repository root, with Vercel CLI authenticated and linked:
 
-No cron is configured. Do not add one until stale-`deleting` recovery exists in the lifecycle service. Until then, `delete_failed` rows are not retried automatically.
+~~~powershell
+npx vercel@69.1.0 deploy --prod --yes
+~~~
+
+Check the live application, all three /api/<service>/health endpoints, and a small encrypted upload/download. Protected Vault and Lifecycle routes should return 401 without credentials. To repeat the disposable end-to-end check, configure the ignored root .env and run:
+
+~~~powershell
+npm run test:production
+~~~
+
+This creates two temporary accounts and small files, tests B2/R2 and ZIP export, and cleans up. It is a functional check with real cloud requests, not a workload test.
+
+## Daily cleanup
+
+Root vercel.json registers GET /api/lifecycle/run with schedule 0 3 * * *. [Hobby permits one daily execution within the scheduled UTC hour](https://vercel.com/docs/cron-jobs/usage-and-pricing). The deployment's CRON_SECRET authenticates the request.
+
+The schedule is enabled and recorded in [scheduler evidence](../evaluation/evidence/scheduler.json). The endpoint has passed a manually authenticated GET check; the first timer-fired run is not yet recorded. Check Vercel's scheduled-function logs after the next 03:00–03:59 UTC window.
+
+Cleanup handles expiry, deletions interrupted for 15 minutes and uploads abandoned for 24 hours. It processes at most 50 candidates per pass; a queue can take additional days. Downloads are blocked at expiry independently of physical cleanup.
 
 ## Rollback
 
-In the Vercel dashboard open Deployments, choose the last known-good deployment, and promote it to production (or use Instant Rollback). Rehearse this before the update-with-rollback demo. Environment variable changes need a redeploy to take effect.
+Record the current and immediately previous production deployment IDs before an update.
 
-## Known limits
+~~~powershell
+npx vercel@69.1.0 rollback <previous-production-id> --yes
+npx vercel@69.1.0 promote <updated-production-id> --yes
+~~~
 
-- Test runs leave `pending` rows behind (users cannot delete `pending` files).
-- Cold starts will show in the 500-user peak test; record them in the experiment notes.
+Verify health, authorization and the registered cron after each transition. [Hobby rollback targets the immediately previous production deployment](https://vercel.com/docs/cli/rollback). Rollback also restores that deployment's cron definitions and environment snapshot; restoring the updated version restores its daily schedule. A real round trip is recorded in [deployment evidence](../evaluation/evidence/deployment-operations.json).
