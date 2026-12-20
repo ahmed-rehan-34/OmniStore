@@ -255,7 +255,7 @@ test("8. midway delete failure throws so lifecycle run marks delete_failed and k
   const logs: string[] = [];
 
   const store: LifecycleStore = {
-    async markExpired() {},
+    async prepareCleanup() {},
     async fetchBatch() {
       return [
         {

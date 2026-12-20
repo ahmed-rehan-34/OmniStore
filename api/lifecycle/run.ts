@@ -16,6 +16,9 @@ import { getSupabaseAdmin } from "./_lib/supabase";
 const DEFAULT_BATCH_LIMIT = 50;
 const RETRY_RESERVED_SLOTS = 10;
 const DEFAULT_TIME_BUDGET_MS = 8000;
+// Longer than the 30-second function lifetime and 15-minute upload URL TTL.
+const STALE_DELETION_MS = 15 * 60 * 1000;
+const ABANDONED_UPLOAD_MS = 24 * 60 * 60 * 1000;
 const PROVIDER_NAMES: readonly Provider[] = ["minio", "b2", "r2"];
 
 export interface LifecycleFileRecord {
@@ -26,7 +29,7 @@ export interface LifecycleFileRecord {
 }
 
 export interface LifecycleStore {
-  markExpired(nowIso: string, providers?: Provider[]): Promise<void>;
+  prepareCleanup(nowIso: string, providers?: Provider[]): Promise<void>;
   fetchBatch(
     limit: number,
     providers?: Provider[]
@@ -78,18 +81,25 @@ async function fetchByStatus(
 /** Creates a LifecycleStore backed by a Supabase service-role client. */
 export function createSupabaseStore(client: SupabaseClient): LifecycleStore {
   return {
-    async markExpired(nowIso: string, providers?: Provider[]): Promise<void> {
-      let query = client
-        .from("files")
-        .update({ status: "expired" })
-        .eq("status", "available")
-        .lte("expires_at", nowIso);
-      if (providers) {
-        query = query.in("provider", providers);
-      }
-      const { error } = await query;
-      if (error) {
-        throw toSupabaseError(error.code);
+    async prepareCleanup(nowIso: string, providers?: Provider[]): Promise<void> {
+      const nowMs = Date.parse(nowIso);
+      // Every transition rechecks status in the database. A confirmation or
+      // another worker that wins the race therefore keeps its current state.
+      const transitions = [
+        { from: "available", to: "expired", column: "expires_at", cutoff: nowIso },
+        { from: "deleting", to: "delete_failed", column: "updated_at",
+          cutoff: new Date(nowMs - STALE_DELETION_MS).toISOString() },
+        { from: "pending", to: "expired", column: "created_at",
+          cutoff: new Date(nowMs - ABANDONED_UPLOAD_MS).toISOString() },
+      ];
+      for (const transition of transitions) {
+        let query = client.from("files")
+          .update({ status: transition.to })
+          .eq("status", transition.from)
+          .lte(transition.column, transition.cutoff);
+        if (providers) query = query.in("provider", providers);
+        const { error } = await query;
+        if (error) throw toSupabaseError(error.code);
       }
     },
 
@@ -151,7 +161,8 @@ export function createSupabaseStore(client: SupabaseClient): LifecycleStore {
     },
 
     async deleteFileRow(id: string): Promise<void> {
-      const { error } = await client.from("files").delete().eq("id", id);
+      const { error } = await client.from("files").delete()
+        .eq("id", id).eq("status", "deleting");
       if (error) {
         throw toSupabaseError(error.code);
       }
@@ -161,7 +172,8 @@ export function createSupabaseStore(client: SupabaseClient): LifecycleStore {
       const { error } = await client
         .from("files")
         .update({ status: "delete_failed" })
-        .eq("id", id);
+        .eq("id", id)
+        .eq("status", "deleting");
       if (error) {
         throw toSupabaseError(error.code);
       }
@@ -231,7 +243,7 @@ function resolveProviderAllowlist(): Provider[] | undefined {
 }
 
 /**
- * Runs one bounded expiry and deletion pass across expired and delete_failed files.
+ * Recovers interrupted work, expires old uploads, then runs bounded deletion.
  */
 export async function executeLifecycleRun(
   deps: RunHandlerDeps = {}
@@ -254,7 +266,7 @@ export async function executeLifecycleRun(
     })
   );
 
-  await store.markExpired(nowFn().toISOString(), providers);
+  await store.prepareCleanup(nowFn().toISOString(), providers);
   const candidates = await store.fetchBatch(batchLimit, providers);
 
   let scanned = 0;

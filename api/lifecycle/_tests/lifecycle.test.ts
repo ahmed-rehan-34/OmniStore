@@ -39,6 +39,8 @@ interface FakeFileRow {
   wrapped_key: string;
   status: FileStatus;
   expires_at: string;
+  created_at?: string;
+  updated_at?: string;
 }
 
 interface FakeSupabaseOptions {
@@ -885,4 +887,47 @@ test("14. missing storage config is logged without exposing secret values", asyn
   assert.equal(joined.includes("synthetic-access-secret"), false);
   assert.equal(joined.includes("synthetic-secret-value"), false);
   assert.equal(joined.includes("synthetic-wrapped-key"), false);
+});
+
+test("15. recovers stale deletion and abandoned upload at their age thresholds", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  process.env.LIFECYCLE_PROVIDERS = "b2,r2";
+  const row = (id: string, status: FileStatus, changes: Partial<FakeFileRow> = {}): FakeFileRow => ({
+    id, status, provider: "r2", object_key: `synthetic/${id}`, wrapped_key: "keep-until-deleted",
+    expires_at: "2026-12-30T12:00:00.000Z", ...changes,
+  });
+  const { client, rows } = createFakeSupabase([
+    row("interrupted", "deleting", { updated_at: "2026-12-20T11:45:00.000Z" }),
+    row("active-delete", "deleting", { updated_at: "2026-12-20T11:45:00.001Z" }),
+    row("abandoned", "pending", { created_at: "2026-12-19T12:00:00.000Z" }),
+    row("active-upload", "pending", { created_at: "2026-12-19T12:00:00.001Z" }),
+    row("future", "available"),
+    row("other-provider", "deleting", { provider: "minio", updated_at: "2026-12-01T00:00:00.000Z" }),
+  ]);
+  const removed: string[] = [];
+  const result = await callHandler({
+    store: createSupabaseStore(client), now: () => new Date("2026-12-20T12:00:00.000Z"),
+    deleteObject: async (_provider, key) => { removed.push(key); }, log: () => {},
+  });
+  assert.deepEqual(result.body, { scanned: 2, deleted: 2, failed: 0 });
+  assert.deepEqual(removed.sort(), ["synthetic/abandoned", "synthetic/interrupted"]);
+  assert.deepEqual(rows.map(r => r.id).sort(), ["active-delete", "active-upload", "future", "other-provider"]);
+});
+
+test("16. failed abandoned-upload cleanup retains metadata and is retried", async () => {
+  process.env.LIFECYCLE_SERVICE_KEY = "test-lifecycle-key";
+  process.env.LIFECYCLE_PROVIDERS = "b2,r2";
+  const { client, rows } = createFakeSupabase([{
+    id: "abandoned-failure", provider: "b2", object_key: "synthetic/abandoned-failure",
+    wrapped_key: "preserved-wrapped-key", status: "pending",
+    created_at: "2026-12-18T00:00:00.000Z", expires_at: "2026-12-30T00:00:00.000Z",
+  }]);
+  const deps = { store: createSupabaseStore(client), now: () => new Date("2026-12-20T12:00:00.000Z"), log: () => {} };
+  const failed = await callHandler({ ...deps, deleteObject: async () => { throw new Error("synthetic outage"); } });
+  assert.deepEqual(failed.body, { scanned: 1, deleted: 0, failed: 1 });
+  assert.equal(rows[0].status, "delete_failed");
+  assert.equal(rows[0].wrapped_key, "preserved-wrapped-key");
+  const recovered = await callHandler({ ...deps, deleteObject: async () => {} });
+  assert.deepEqual(recovered.body, { scanned: 1, deleted: 1, failed: 0 });
+  assert.deepEqual(rows, []);
 });

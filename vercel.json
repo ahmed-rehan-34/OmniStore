@@ -4,6 +4,9 @@
   "buildCommand": "npm run build --workspace @omnistore/web",
   "outputDirectory": "apps/web/dist",
   "regions": ["hnd1"],
+  "crons": [
+    { "path": "/api/lifecycle/run", "schedule": "0 3 * * *" }
+  ],
   "functions": {
     "api/**/*.ts": {
       "maxDuration": 30
