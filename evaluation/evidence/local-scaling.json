@@ -1,0 +1,71 @@
+{
+  "at": "2026-12-20T07:44:09.085Z",
+  "commit": "9d30203377bcdff7a35db5230c0350efc5562aa2",
+  "passed": true,
+  "environment": "localhost only; manual scaling; Placement only; 10 seconds per level",
+  "cpuAndMemoryScope": "replica processes only; proxy and generator excluded; same machine",
+  "peakReplicaReleasedDuringCooldown": true,
+  "results": [
+    {
+      "name": "Low",
+      "users": 10,
+      "processed": 10,
+      "errors": 0,
+      "instances": 1,
+      "durationSeconds": 10.01,
+      "throughput": 1,
+      "p95Ms": 117.9,
+      "cpuPercentOfOneCore": 6.2,
+      "peakMemoryMb": 77,
+      "requestsPerReplica": [
+        10
+      ]
+    },
+    {
+      "name": "Normal",
+      "users": 100,
+      "processed": 100,
+      "errors": 0,
+      "instances": 1,
+      "durationSeconds": 10.01,
+      "throughput": 10,
+      "p95Ms": 10.3,
+      "cpuPercentOfOneCore": 1.9,
+      "peakMemoryMb": 71.1,
+      "requestsPerReplica": [
+        100
+      ]
+    },
+    {
+      "name": "Peak",
+      "users": 500,
+      "processed": 500,
+      "errors": 0,
+      "instances": 2,
+      "durationSeconds": 10.01,
+      "throughput": 50,
+      "p95Ms": 9.3,
+      "cpuPercentOfOneCore": 9.1,
+      "peakMemoryMb": 155.3,
+      "requestsPerReplica": [
+        250,
+        250
+      ]
+    },
+    {
+      "name": "Cooldown",
+      "users": 10,
+      "processed": 10,
+      "errors": 0,
+      "instances": 1,
+      "durationSeconds": 10.01,
+      "throughput": 1,
+      "p95Ms": 13.8,
+      "cpuPercentOfOneCore": 1.9,
+      "peakMemoryMb": 71.6,
+      "requestsPerReplica": [
+        10
+      ]
+    }
+  ]
+}
