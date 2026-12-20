@@ -61,6 +61,8 @@ create trigger files_set_updated_at
 -- Lets lifecycle find stale 'deleting' rows cheaply.
 create index if not exists files_deleting_updated_idx
   on public.files(updated_at) where status = 'deleting';
+create index if not exists files_pending_created_idx
+  on public.files(created_at) where status = 'pending';
 
 -- Row-level security
 alter table public.vaults enable row level security;

@@ -1,0 +1,104 @@
+{
+  "commit": "e381fe14a6912dbe2de2e58fadd4ebb95633936e",
+  "passed": true,
+  "events": [
+    {
+      "at": "2026-12-20T07:30:37.833Z",
+      "step": "ready",
+      "commit": "e381fe14a6912dbe2de2e58fadd4ebb95633936e",
+      "environment": "local MinIO + real Supabase, disposable owner only",
+      "objects": 5
+    },
+    {
+      "event": "lifecycle_run_start",
+      "batchLimit": 50,
+      "timeBudgetMs": 20000,
+      "activeProviders": [
+        "minio"
+      ]
+    },
+    {
+      "event": "lifecycle_delete_failed",
+      "fileId": "c1647f90-82c4-4990-9dac-8b0dd48a8a21",
+      "step": "storage_delete",
+      "error": "Error"
+    },
+    {
+      "event": "lifecycle_delete_failed",
+      "fileId": "38bf23c8-29ef-4004-811a-e01ac7465d43",
+      "step": "storage_delete",
+      "error": "Error"
+    },
+    {
+      "event": "lifecycle_delete_failed",
+      "fileId": "c438b616-419c-4e15-9360-2483f31c8023",
+      "step": "storage_delete",
+      "error": "Error"
+    },
+    {
+      "event": "lifecycle_run_complete",
+      "scanned": 3,
+      "deleted": 0,
+      "failed": 3,
+      "duration": 3107,
+      "budgetStopped": false
+    },
+    {
+      "at": "2026-12-20T07:30:42.582Z",
+      "step": "provider-stopped",
+      "result": {
+        "scanned": 3,
+        "deleted": 0,
+        "failed": 3
+      },
+      "monitoring": {
+        "generatedAt": "2026-12-20T07:30:41.476Z",
+        "counts": {
+          "pending": 1,
+          "available": 0,
+          "expired": 0,
+          "deleting": 1,
+          "delete_failed": 3
+        },
+        "overdueCount": 0,
+        "oldestOverdueAgeSeconds": null,
+        "deletingCount": 1
+      },
+      "retainedKeys": 5
+    },
+    {
+      "event": "lifecycle_run_start",
+      "batchLimit": 50,
+      "timeBudgetMs": 20000,
+      "activeProviders": [
+        "minio"
+      ]
+    },
+    {
+      "event": "lifecycle_run_complete",
+      "scanned": 3,
+      "deleted": 3,
+      "failed": 0,
+      "duration": 2580,
+      "budgetStopped": false
+    },
+    {
+      "at": "2026-12-20T07:30:46.661Z",
+      "step": "provider-restored",
+      "result": {
+        "scanned": 3,
+        "deleted": 3,
+        "failed": 0
+      },
+      "remainingActiveUploads": 1,
+      "remainingActiveDeletions": 1,
+      "remainingKeys": 2
+    },
+    {
+      "at": "2026-12-20T07:30:47.660Z",
+      "step": "cleaned",
+      "disposableContainerRemoved": true,
+      "disposableAccountRemoved": true
+    }
+  ]
+}

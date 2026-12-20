@@ -1,0 +1,17 @@
+{
+  "checkedAt": "2026-12-20T07:44:55.966Z",
+  "crons": {
+    "enabledAt": 1797231644002,
+    "disabledAt": null,
+    "updatedAt": 1797752655800,
+    "deploymentId": "dpl_9Q1ba4kDJh2sSxBnmtuWcdCcEXan",
+    "definitions": [
+      {
+        "host": "omni-store-1q57mocw5-ahmed-rehan-34s-projects.vercel.app",
+        "path": "/api/lifecycle/run",
+        "schedule": "0 3 * * *"
+      }
+    ]
+  },
+  "production": "dpl_9Q1ba4kDJh2sSxBnmtuWcdCcEXan"
+}

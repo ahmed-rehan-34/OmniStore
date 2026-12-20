@@ -1,4 +1,6 @@
-# Lifecycle & Operations Progress
+# Lifecycle & Operations Progress (historical)
+
+These are development notes from before final integration. Use [the current cleanup policy](../../docs/implementation.md) and [verified operational results](../../docs/lifecycle-operations.md) for submission. The schema now includes updated_at, interrupted deletions and abandoned uploads recover safely, B2/R2 cleanup is verified, and a daily schedule is configured. The migration demo remains a local log-only metadata demonstration.
 
 ## Task status
 

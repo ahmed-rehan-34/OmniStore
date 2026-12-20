@@ -1,0 +1,75 @@
+{
+  "passed": true,
+  "baseline": {
+    "at": "2026-12-20T07:31:17.782Z",
+    "id": "dpl_4bqLXreGcQRfbicmojHK8mVspJLp",
+    "url": "omni-store-db96goanz-ahmed-rehan-34s-projects.vercel.app",
+    "aliases": [
+      "omni-store-olive.vercel.app",
+      "omni-store-ahmed-rehan-34s-projects.vercel.app",
+      "omni-store-git-main-ahmed-rehan-34s-projects.vercel.app"
+    ],
+    "state": "READY"
+  },
+  "updated": {
+    "at": "2026-12-20T07:33:22.029Z",
+    "id": "dpl_DeMKfDNne4hnLHf1dAvg5BAJT1xK",
+    "url": "omni-store-moe2njpl2-ahmed-rehan-34s-projects.vercel.app",
+    "state": "READY"
+  },
+  "events": [
+    {
+      "at": "2026-12-20T07:35:23.783Z",
+      "step": "software-update-verified",
+      "deploymentId": "dpl_DeMKfDNne4hnLHf1dAvg5BAJT1xK",
+      "url": "omni-store-moe2njpl2-ahmed-rehan-34s-projects.vercel.app",
+      "health": {
+        "/api/vault/health": 200,
+        "/api/placement/health": 200,
+        "/api/lifecycle/health": 200,
+        "/api/vault/files": 401,
+        "/api/lifecycle/run": 401
+      },
+      "cron": [
+        {
+          "path": "/api/lifecycle/run",
+          "schedule": "0 3 * * *"
+        }
+      ]
+    },
+    {
+      "at": "2026-12-20T07:35:35.763Z",
+      "step": "rollback-verified",
+      "deploymentId": "dpl_4bqLXreGcQRfbicmojHK8mVspJLp",
+      "url": "omni-store-db96goanz-ahmed-rehan-34s-projects.vercel.app",
+      "health": {
+        "/api/vault/health": 200,
+        "/api/placement/health": 200,
+        "/api/lifecycle/health": 200,
+        "/api/vault/files": 401,
+        "/api/lifecycle/run": 401
+      },
+      "cron": []
+    },
+    {
+      "at": "2026-12-20T07:35:46.583Z",
+      "step": "updated-version-restored",
+      "deploymentId": "dpl_DeMKfDNne4hnLHf1dAvg5BAJT1xK",
+      "url": "omni-store-moe2njpl2-ahmed-rehan-34s-projects.vercel.app",
+      "health": {
+        "/api/vault/health": 200,
+        "/api/placement/health": 200,
+        "/api/lifecycle/health": 200,
+        "/api/vault/files": 401,
+        "/api/lifecycle/run": 401
+      },
+      "cron": [
+        {
+          "path": "/api/lifecycle/run",
+          "schedule": "0 3 * * *"
+        }
+      ]
+    }
+  ],
+  "finalUpdatedVersionRestored": true
+}

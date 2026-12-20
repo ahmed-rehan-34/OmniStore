@@ -10,7 +10,7 @@ Figures are modelled from list prices over each file's retention period, not inv
 
 - **Vault (list endpoint):** `api/vault/files/index.ts` handles `GET /api/vault/files`. It returns the signed-in user's
   files, newest first, and a `costSummary` computed with `summarizeCosts` from the files that are `pending` or `available`.
-  It does not handle `DELETE` (that stays with the Vault owner).
+  The same route handles owner-scoped `DELETE`; completed deletion refreshes the panel.
 - **Web:** `lib/api.ts` accepts the optional `costSummary` and rejects a malformed one; `hooks/useVaultFiles.ts` keeps it;
   `VaultWorkspace.tsx` shows `<CostComparison />` in the "Your storage locations" modal.
 

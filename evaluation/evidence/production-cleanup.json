@@ -1,0 +1,45 @@
+{
+  "commit": "e381fe14a6912dbe2de2e58fadd4ebb95633936e",
+  "passed": true,
+  "events": [
+    {
+      "at": "2026-12-20T07:34:32.493Z",
+      "step": "fixture-ready",
+      "providers": [
+        "b2",
+        "r2"
+      ],
+      "expired": 1,
+      "interruptedDeletion": 1,
+      "abandonedUpload": 1
+    },
+    {
+      "at": "2026-12-20T07:34:32.950Z",
+      "step": "cron-auth",
+      "missingBearerHttp": 401
+    },
+    {
+      "at": "2026-12-20T07:34:35.480Z",
+      "step": "authenticated-cron-get",
+      "attempt": 1,
+      "http": 200,
+      "result": {
+        "scanned": 3,
+        "deleted": 3,
+        "failed": 0
+      }
+    },
+    {
+      "at": "2026-12-20T07:34:37.603Z",
+      "step": "verified",
+      "fixtureRowsRemoved": 3,
+      "keyRowsRemoved": 3,
+      "cloudObjectsMissing": 3
+    },
+    {
+      "at": "2026-12-20T07:34:38.321Z",
+      "step": "cleaned",
+      "disposableAccountRemoved": true
+    }
+  ]
+}

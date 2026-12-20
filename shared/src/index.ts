@@ -13,7 +13,7 @@ export interface ApiError {
   message: string;   // human-readable
 }
 
-export const MAX_FILE_SIZE_BYTES = 104_857_600; // 100 MB
+export { MAX_FILE_SIZE_BYTES } from "./constants.cjs";
 
 // ---------- Vault service ----------
 // All endpoints require: Authorization: Bearer <Supabase access token>
