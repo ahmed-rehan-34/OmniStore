@@ -1,0 +1,16 @@
+.env
+.env.*
+**/.env
+**/.env.*
+.local-data/
+minio-data/
+postgres-data/
+.agents/
+.codex/
+.aws/
+playwright-report/
+test-results/
+apps/web/playwright-report/
+apps/web/test-results/
+api/**/_tests/
+api/lifecycle/scripts/
